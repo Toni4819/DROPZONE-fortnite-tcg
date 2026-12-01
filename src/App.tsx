@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import CosmeticCard, { categoryOf, imageOf } from './components/CosmeticCard';
 import { fetchAppData } from './data/api';
 import { BOOSTERS, type BoosterDefinition } from './data/boosters';
-import { BOOSTER_ODDS, chooseRarity, getTcgRarity, RARITIES, RARITY_META } from './data/rarity';
-import { clearState, exportState, importState, loadState, saveState } from './data/storage';
+import { BOOSTER_ODDS, getTcgRarity, RARITIES, RARITY_META } from './data/rarity';
+import { exportState, loadState, saveState } from './data/storage';
+import { authClient } from './data/auth-client';
 import type { AppData, Cosmetic, EndpointState, OwnedCard, PlayerState, TcgRarity } from './types';
 
 const EMPTY_DATA: AppData = { cosmetics: [], newCosmetics: [], shop: null, news: null, playlists: [], banners: [], map: null, endpointStates: {} };
@@ -37,14 +38,13 @@ function objectImage(value: unknown): string {
   return String(obj.image || obj.imageUrl || obj.tileImage || images?.[ 'news' ] || images?.[ 'icon' ] || obj.icon || '');
 }
 function allOwned(state: PlayerState): number { return Object.values(state.collection).reduce((sum, card) => sum + card.count, 0); }
-function dateKey(date = new Date()): string { return date.toISOString().slice(0, 10); }
-function createLocalId(): string {
-  try { if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') return crypto.randomUUID(); } catch { /* origine non sécurisée : identifiant de secours */ }
-  return `drop-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
+function dateKey(): string { return new Date().toISOString().slice(0, 10); }
 
 export default function App() {
   const [player, setPlayer] = useState<PlayerState>(() => loadState());
+  const [playerLoading, setPlayerLoading] = useState(true);
+  const [playerError, setPlayerError] = useState('');
+  const { data: session } = authClient.useSession();
   const [data, setData] = useState<AppData>(EMPTY_DATA);
   const [activePage, setActivePage] = useState('home');
   const [loading, setLoading] = useState(true);
@@ -61,10 +61,25 @@ export default function App() {
   const [isOpening, setIsOpening] = useState(false);
   const [toast, setToast] = useState('');
   const [endpointStates, setEndpointStates] = useState<Record<string, EndpointState>>({});
-  const importRef = useRef<HTMLInputElement | null>(null);
   const [showAllShop, setShowAllShop] = useState(false);
 
   const persist = useCallback((next: PlayerState) => { setPlayer(next); saveState(next); }, []);
+  const syncPlayer = useCallback(async () => {
+    setPlayerLoading(true);
+    setPlayerError('');
+    try {
+      const response = await fetch('/api/player', { credentials: 'include', headers: { Accept: 'application/json' } });
+      const payload = await response.json() as { player?: PlayerState; error?: string };
+      if (!response.ok || !payload.player) throw new Error(payload.error || `Erreur serveur ${response.status}`);
+      const next = { ...payload.player, settings: loadState().settings };
+      setPlayer(next);
+      saveState(next);
+    } catch (error) {
+      setPlayerError(error instanceof Error ? error.message : 'Impossible de charger ton compte.');
+    } finally {
+      setPlayerLoading(false);
+    }
+  }, []);
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3000); }, []);
 
   const refresh = useCallback(async (manual = false) => {
@@ -78,6 +93,7 @@ export default function App() {
   }, [notify]);
 
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { void syncPlayer(); }, [syncPlayer]);
   useEffect(() => { saveState(player); }, [player]);
 
   const cosmeticsById = useMemo(() => new Map(data.cosmetics.map((cosmetic) => [cosmetic.id, cosmetic])), [data.cosmetics]);
@@ -110,65 +126,63 @@ export default function App() {
 
   const updatePlayer = (updater: (current: PlayerState) => PlayerState) => persist(updater(player));
 
-  function openBooster(booster: BoosterDefinition) {
+  async function openBooster(booster: BoosterDefinition) {
     if (isOpening) return;
     if (player.profile.coins < booster.price) { notify('Pas assez de coins. Réclame ta récompense quotidienne !'); return; }
     if (!data.cosmetics.length) { notify('Le catalogue doit être chargé avant d’ouvrir un booster.'); return; }
-    const eligible = booster.categories
-      ? data.cosmetics.filter((cosmetic) => booster.categories!.some((term) => `${cosmetic.type?.value || ''} ${cosmetic.type?.displayValue || ''}`.toLowerCase().includes(term)))
-      : data.cosmetics;
-    const pool = eligible.length ? eligible : data.cosmetics;
-    const results: Array<{ cosmetic: Cosmetic; rarity: TcgRarity }> = [];
-    const odds = BOOSTER_ODDS[booster.oddsKey] || BOOSTER_ODDS.classic;
-    for (let i = 0; i < booster.cards; i++) {
-      const targetRarity = chooseRarity(odds);
-      let rarityPool = pool.filter((cosmetic) => getTcgRarity(cosmetic) === targetRarity);
-      if (!rarityPool.length) {
-        const fallback = pool.filter((cosmetic) => RARITIES.indexOf(getTcgRarity(cosmetic)) >= Math.max(0, RARITIES.indexOf(targetRarity) - 1));
-        rarityPool = fallback.length ? fallback : pool;
-      }
-      const cosmetic = rarityPool[Math.floor(Math.random() * rarityPool.length)];
-      results.push({ cosmetic, rarity: getTcgRarity(cosmetic) });
-    }
     setSelectedBooster(booster);
     setLastPull(null);
     setIsOpening(true);
-    // La collection et les coins sont enregistrés ensemble à la fin de l'animation.
-    // Ainsi, une erreur pendant la révélation ne peut pas laisser l'écran bloqué.
-    window.setTimeout(() => {
-      try {
-        const now = new Date().toISOString();
-        const collection = { ...player.collection };
-        for (const result of results) {
-          const existing = collection[result.cosmetic.id];
-          collection[result.cosmetic.id] = existing
-            ? { ...existing, count: existing.count + 1, lastObtained: now }
-            : { cosmeticId: result.cosmetic.id, count: 1, firstObtained: now, lastObtained: now, favorite: false };
-        }
-        const history = [{ id: createLocalId(), openedAt: now, boosterId: booster.id, cards: results.map(({ cosmetic, rarity }) => ({ cosmeticId: cosmetic.id, rarity })) }, ...player.history].slice(0, 100);
-        persist({ ...player, profile: { ...player.profile, coins: player.profile.coins - booster.price, boostersOpened: player.profile.boostersOpened + 1 }, collection, history });
-        setLastPull(results);
-        const top = results.reduce((best, item) => RARITIES.indexOf(item.rarity) > RARITIES.indexOf(best) ? item.rarity : best, 'Common' as TcgRarity);
-        notify(`${results.length} cartes obtenues · meilleure rareté : ${RARITY_META[top].label}`);
-      } catch (error) {
-        console.error('Échec de la révélation du booster :', error);
-        notify('Impossible de finaliser le drop. Aucun coin n’a été débité. Réessaie.');
-      } finally {
-        setIsOpening(false);
-      }
-    }, player.settings.reduceMotion ? 50 : 1150);
+    try {
+      const response = await fetch('/api/player/open-booster', {
+        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({ boosterId: booster.id }),
+      });
+      const payload = await response.json() as { player?: PlayerState; results?: Array<{ cosmetic: Cosmetic; rarity: TcgRarity }>; error?: string };
+      if (!response.ok || !payload.player || !payload.results) throw new Error(payload.error || 'Impossible d’ouvrir ce booster.');
+      await new Promise((resolve) => window.setTimeout(resolve, player.settings.reduceMotion ? 50 : 1150));
+      const next = { ...payload.player, settings: player.settings };
+      persist(next);
+      setLastPull(payload.results);
+      const top = payload.results.reduce((best, item) => RARITIES.indexOf(item.rarity) > RARITIES.indexOf(best) ? item.rarity : best, 'Common' as TcgRarity);
+      notify(`${payload.results.length} cartes obtenues · meilleure rareté : ${RARITY_META[top].label}`);
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Échec de l’ouverture du booster.');
+    } finally {
+      setIsOpening(false);
+    }
   }
 
-  function claimDailyReward() {
-    if (player.profile.lastDailyReward === dateKey()) { notify('Ta récompense quotidienne a déjà été récupérée.'); return; }
-    persist({ ...player, profile: { ...player.profile, coins: player.profile.coins + 150, lastDailyReward: dateKey() } });
-    notify('Récompense quotidienne : +150 coins !');
+  async function claimDailyReward() {
+    try {
+      const response = await fetch('/api/player/daily-reward', { method: 'POST', credentials: 'include' });
+      const payload = await response.json() as { player?: PlayerState; error?: string };
+      if (!response.ok || !payload.player) throw new Error(payload.error || 'Récompense indisponible.');
+      persist({ ...payload.player, settings: player.settings });
+      notify('Récompense quotidienne : +150 coins !');
+    } catch (error) {
+      notify(error instanceof Error ? error.message : 'Impossible de récupérer ta récompense.');
+    }
   }
 
-  function toggleFavorite(id: string) {
+  async function toggleFavorite(id: string) {
     const existing = player.collection[id];
     if (!existing) return;
-    persist({ ...player, collection: { ...player.collection, [id]: { ...existing, favorite: !existing.favorite } } });
+    const favorite = !existing.favorite;
+    try {
+      const response = await fetch('/api/player/favorite', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cosmeticId: id, favorite }) });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Impossible de modifier ce favori.');
+      persist({ ...player, collection: { ...player.collection, [id]: { ...existing, favorite } } });
+    } catch (error) { notify(error instanceof Error ? error.message : 'Erreur de sauvegarde du favori.'); }
+  }
+
+  async function saveProfile() {
+    try {
+      const response = await fetch('/api/player/profile', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: player.profile.name, avatar: player.profile.avatar }) });
+      const payload = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(payload.error || 'Profil non enregistré.');
+    } catch (error) { notify(error instanceof Error ? error.message : 'Impossible d’enregistrer le profil.'); }
   }
 
   function renderCosmeticGrid(items: Cosmetic[], ownedMode = false) {
@@ -260,23 +274,30 @@ export default function App() {
   function ProfilePage() {
     const topPulls = player.history.flatMap((record) => record.cards).sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)).slice(0, 5);
     return <><PageHeading eyebrow="TON IDENTITÉ DE COLLECTIONNEUR" title="Mon profil" description="Tes statistiques, ton historique et les cartes dont tu peux être fier." />
-      <section className="profile-hero panel"><div className="profile-avatar">{player.profile.avatar ? <img src={player.profile.avatar} alt="Avatar" /> : (player.profile.name.trim()[0] || 'J').toUpperCase()}</div><div className="profile-main"><span className="eyebrow">COLLECTIONNEUR DEPUIS {new Date(player.profile.createdAt).toLocaleDateString('fr-FR')}</span><input className="profile-name-input" value={player.profile.name} maxLength={24} onChange={(event) => updatePlayer((current) => ({ ...current, profile: { ...current.profile, name: event.target.value } }))} /><span className="profile-sub">Membre DROPZONE · Niveau collectionneur</span><input className="avatar-url-input" aria-label="URL de l’avatar" value={player.profile.avatar} placeholder="URL d’avatar (facultatif)" onChange={(event) => updatePlayer((current) => ({ ...current, profile: { ...current.profile, avatar: event.target.value } }))} /></div><div className="profile-wallet"><small>PORTEFEUILLE</small><strong>◈ {formatNumber(player.profile.coins)}</strong></div></section>
+      <section className="profile-hero panel"><div className="profile-avatar">{player.profile.avatar ? <img src={player.profile.avatar} alt="Avatar" /> : (player.profile.name.trim()[0] || 'J').toUpperCase()}</div><div className="profile-main"><span className="eyebrow">COLLECTIONNEUR DEPUIS {new Date(player.profile.createdAt).toLocaleDateString('fr-FR')}</span><input className="profile-name-input" value={player.profile.name} maxLength={24} onChange={(event) => updatePlayer((current) => ({ ...current, profile: { ...current.profile, name: event.target.value } }))} onBlur={() => void saveProfile()} /><span className="profile-sub">Membre DROPZONE · Niveau collectionneur</span><input className="avatar-url-input" aria-label="URL de l’avatar" value={player.profile.avatar} placeholder="URL d’avatar (facultatif)" onChange={(event) => updatePlayer((current) => ({ ...current, profile: { ...current.profile, avatar: event.target.value } }))} onBlur={() => void saveProfile()} /></div><div className="profile-wallet"><small>PORTEFEUILLE</small><strong>◈ {formatNumber(player.profile.coins)}</strong></div></section>
       <div className="stat-grid profile-stats"><StatCard label="Cartes au total" value={formatNumber(allOwned(player))} icon="▤" detail="Doublons inclus" /><StatCard label="Cartes uniques" value={formatNumber(ownedUnique)} icon="✦" detail="Références distinctes" /><StatCard label="Doublons" value={formatNumber(allOwned(player) - ownedUnique)} icon="⧉" detail="Cartes en double" /><StatCard label="Boosters ouverts" value={formatNumber(player.profile.boostersOpened)} icon="▣" detail="Tous types confondus" /></div>
       <div className="profile-columns"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">TES PLUS BELLES TROUVAILLES</span><h3>Cartes remarquables</h3></div></div>{topPulls.length ? topPulls.map((card, index) => { const cosmetic = cosmeticsById.get(card.cosmeticId); return <div className="top-pull" key={`${card.cosmeticId}-${index}`}><span className="top-pull-rank">0{index + 1}</span>{cosmetic && <img src={imageOf(cosmetic)} alt="" />}<div><strong>{cosmetic?.name || card.cosmeticId}</strong><small>{RARITY_META[card.rarity].label}</small></div><b style={{ color: RARITY_META[card.rarity].color }}>✦</b></div>; }) : <p className="muted-copy">Tes tirages apparaîtront ici.</p>}</section><section className="panel"><div className="panel-heading"><div><span className="eyebrow">ACTIVITÉ</span><h3>Derniers boosters</h3></div></div>{player.history.length ? player.history.slice(0, 6).map((record) => <div className="history-row" key={record.id}><span className="history-icon">▣</span><div><strong>{BOOSTERS.find((booster) => booster.id === record.boosterId)?.name || 'Booster'}</strong><small>{new Date(record.openedAt).toLocaleString('fr-FR')}</small></div><span className="history-count">{record.cards.length} cartes</span></div>) : <p className="muted-copy">Aucun booster ouvert pour le moment.</p>}</section></div>
     </>;
   }
 
   function SettingsPage() {
-    async function handleImport(event: ChangeEvent<HTMLInputElement>) {
-      const file = event.target.files?.[0]; if (!file) return;
-      try { const imported = await importState(file); persist(imported); notify('Sauvegarde importée avec succès.'); }
-      catch (error) { notify(error instanceof Error ? error.message : 'Import impossible.'); }
-      event.target.value = '';
+    async function resetAccount() {
+      if (!window.confirm('Supprimer définitivement ta collection et ton historique d’ouvertures ? Ton solde de coins et ton compte seront conservés.')) return;
+      try {
+        const response = await fetch('/api/player/reset', { method: 'POST', credentials: 'include' });
+        const payload = await response.json() as { player?: PlayerState; error?: string };
+        if (!response.ok || !payload.player) throw new Error(payload.error || 'Réinitialisation impossible.');
+        persist({ ...payload.player, settings: player.settings });
+        setLastPull(null);
+        notify('Ta collection et ton historique ont été réinitialisés.');
+      } catch (error) { notify(error instanceof Error ? error.message : 'Erreur de réinitialisation.'); }
     }
-    return <><PageHeading eyebrow="CONFIGURATION" title="Paramètres" description="Gère tes données locales, tes préférences et tes sauvegardes." />
+
+    return <><PageHeading eyebrow="CONFIGURATION" title="Paramètres" description="Gère ton compte, tes préférences et tes sauvegardes." />
       <div className="settings-layout"><section className="panel settings-panel"><span className="eyebrow">PRÉFÉRENCES</span><h3>Expérience de jeu</h3><SettingToggle label="Effets sonores" description="Préférence conservée pour les prochaines versions." checked={player.settings.sound} onChange={(checked) => updatePlayer((current) => ({ ...current, settings: { ...current.settings, sound: checked } }))} /><SettingToggle label="Réduire les animations" description="Réduit les animations d’ouverture des boosters." checked={player.settings.reduceMotion} onChange={(checked) => updatePlayer((current) => ({ ...current, settings: { ...current.settings, reduceMotion: checked } }))} /></section>
-      <section className="panel settings-panel"><span className="eyebrow">SAUVEGARDE</span><h3>Tes données locales</h3><p>Ta collection, tes coins et ton profil sont enregistrés dans le localStorage de ce navigateur. Exporte régulièrement une sauvegarde JSON.</p><div className="settings-actions"><button className="button button-primary" onClick={() => exportState(player)}>↓ Exporter mes données</button><button className="button button-ghost" onClick={() => importRef.current?.click()}>↑ Importer une sauvegarde</button><input ref={importRef} type="file" accept="application/json,.json" hidden onChange={handleImport} /></div><div className="storage-note">Version des données : {player.schemaVersion} · Aucune connexion ni aucun compte requis.</div></section>
-      <section className="panel settings-panel danger-panel"><span className="eyebrow">ZONE DE RÉINITIALISATION</span><h3>Effacer les données locales</h3><p>Cette action supprime ta collection, ton profil, tes coins et ton historique sur ce navigateur. Pense à exporter tes données avant.</p><button className="button button-danger" onClick={() => { if (window.confirm('Supprimer définitivement toutes tes données DROPZONE locales ?')) { const fresh = clearState(); persist(fresh); setLastPull(null); notify('Données locales réinitialisées.'); } }}>Réinitialiser mes données</button></section>
+      <section className="panel settings-panel"><span className="eyebrow">COMPTE</span><h3>Connexion sécurisée</h3><p>Connecté avec <strong>{session?.user?.email || 'ton adresse e-mail'}</strong>. Tes coins, cartes et ouvertures sont synchronisés avec Cloudflare D1.</p><div className="storage-note">Ton mot de passe est géré par Better Auth et n’est jamais stocké dans le navigateur.</div><div className="settings-actions"><button className="button button-ghost" onClick={async () => { await authClient.signOut(); window.location.reload(); }}>Se déconnecter</button></div></section>
+      <section className="panel settings-panel"><span className="eyebrow">SAUVEGARDE</span><h3>Exporter tes données</h3><p>Télécharge une copie JSON de ta collection, de ton portefeuille et de ton historique. La sauvegarde en ligne reste stockée sur ton compte.</p><div className="settings-actions"><button className="button button-primary" onClick={() => exportState(player)}>↓ Exporter mes données</button></div><div className="storage-note">Version des données : {player.schemaVersion} · Sauvegarde principale : Cloudflare D1.</div></section>
+      <section className="panel settings-panel danger-panel"><span className="eyebrow">ZONE DE RÉINITIALISATION</span><h3>Réinitialiser mon espace</h3><p>Supprime les cartes et l’historique de tes ouvertures. Ton compte et ton solde de coins sont conservés.</p><button className="button button-danger" onClick={() => void resetAccount()}>Réinitialiser mes données</button></section>
       <section className="panel settings-panel"><span className="eyebrow">SOURCES & TRANSPARENCE</span><h3>État des connexions</h3><div className="endpoint-list">{Object.entries(endpointStates).map(([name, state]) => <div className="endpoint-row" key={name}><span className={`status-dot ${state.loading ? 'pending' : state.error ? 'error' : 'ok'}`} /><strong>{name}</strong><small>{state.loading ? 'Chargement' : state.error || 'Connecté'}</small></div>)}</div><button className="button button-ghost button-small" onClick={() => void refresh(true)}>↻ Actualiser les endpoints</button></section></div>
     </>;
   }
@@ -298,13 +319,16 @@ export default function App() {
     }
   }
 
+  if (playerLoading) return <div className="sync-screen"><div><strong>CHARGEMENT DE TON ESPACE…</strong><p>Récupération de ta collection et de ton portefeuille.</p></div></div>;
+  if (playerError) return <div className="sync-screen"><div><strong>IMPOSSIBLE DE CHARGER TON COMPTE</strong><p>{playerError}</p><button className="button button-primary" onClick={() => void syncPlayer()}>Réessayer</button></div></div>;
+
   const activeLabel = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === activePage)?.label || 'Accueil';
 
   return <div className="app-shell">
     <aside className="sidebar"><div className="brand" onClick={() => setActivePage('home')} role="button" tabIndex={0}><div className="brand-mark"><span>D</span><i /></div><div className="brand-name">DROPZONE<small>FORTNITE TCG</small></div></div>
       <div className="sidebar-label">MENU PRINCIPAL</div><nav>{NAV_GROUPS.map((group) => <div className="nav-group" key={group.title}><span className="nav-group-title">{group.title}</span>{group.items.map((item) => <button key={item.id} className={`nav-item ${activePage === item.id ? 'active' : ''}`} onClick={() => { setActivePage(item.id); setQuery(''); setCategoryFilter('Toutes'); setRarityFilter('Toutes'); }}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>{item.badge && <i>{item.badge}</i>}</button>)}</div>)}</nav>
       <div className="sidebar-spacer" /><div className="sidebar-player"><div className="player-avatar">{player.profile.name.trim()[0]?.toUpperCase() || 'J'}</div><div><strong>{player.profile.name}</strong><small>Collectionneur</small></div><button title="Mon profil" onClick={() => setActivePage('profile')}>↗</button></div><div className="sidebar-footer"><span className="live-dot" /> DONNÉES FORTNITE API</div></aside>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>DROPZONE</span><b>/</b>{activeLabel}</div><div className="topbar-actions"><div className="topbar-live"><span className="live-dot" /> {loading ? 'SYNCHRONISATION' : 'LIVE DATA'}</div><button className="refresh-button" title="Actualiser les données" onClick={() => void refresh(true)}>{refreshing ? '…' : '↻'}</button><button className="wallet-button" onClick={claimDailyReward}><span>◈</span>{formatNumber(player.profile.coins)}<small>COINS</small></button></div></header>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>DROPZONE</span><b>/</b>{activeLabel}</div><div className="topbar-actions"><div className="topbar-live"><span className="live-dot" /> {loading ? 'SYNCHRONISATION' : 'LIVE DATA'}</div><span className="account-email">{session?.user?.email || ''}</span><button className="account-logout" title="Se déconnecter" onClick={async () => { await authClient.signOut(); window.location.reload(); }}>Quitter</button><button className="refresh-button" title="Actualiser les données" onClick={() => void refresh(true)}>{refreshing ? '…' : '↻'}</button><button className="wallet-button" onClick={claimDailyReward}><span>◈</span>{formatNumber(player.profile.coins)}<small>COINS</small></button></div></header>
       <div className="page-content">{renderPage()}</div><footer className="site-footer"><span>DROPZONE <b>·</b> FAN PROJECT NON OFFICIEL</span><span>Fortnite et ses éléments appartiennent à leurs ayants droit. Non affilié à Epic Games.</span></footer></main>
 
     {lastPull && <div className="modal-backdrop pull-backdrop" role="presentation"><div className="pull-modal"><div className="pull-modal-top"><span className="eyebrow">DROP TERMINÉ · {selectedBooster.name.toUpperCase()}</span><button className="modal-close" onClick={() => setLastPull(null)}>×</button></div><h2>Voici ton <em>butin.</em></h2><p>{lastPull.length} nouvelles cartes ont rejoint ta collection.</p><div className="pull-grid">{lastPull.map(({ cosmetic, rarity }, index) => <div className="pull-card" key={`${cosmetic.id}-${index}`} style={{ animationDelay: `${index * 130}ms` }}><CosmeticCard cosmetic={cosmetic} rarity={rarity} onClick={() => setSelectedCosmetic(cosmetic)} /><span className="pull-rarity" style={{ color: RARITY_META[rarity].color }}>{RARITY_META[rarity].label}</span></div>)}</div><button className="button button-primary" onClick={() => { setLastPull(null); setActivePage('collection'); }}>Voir ma collection →</button></div></div>}

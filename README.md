@@ -1,6 +1,6 @@
 # DROPZONE — Fortnite TCG
 
-Application web de collection non officielle construite avec React, TypeScript et Vite. Elle utilise Fortnite-API.com pour afficher les cosmétiques et les informations Fortnite disponibles.
+Application web de collection non officielle construite avec React, TypeScript et Vite. Elle utilise Fortnite-API.com pour le catalogue et les informations Fortnite disponibles.
 
 ## Démarrer le projet
 
@@ -11,42 +11,58 @@ npm install
 npm run dev
 ```
 
-Vite affiche ensuite l'adresse locale (généralement `http://localhost:5173`). Pour créer une version de production :
+Pour construire l'interface :
 
 ```bash
 npm run build
 npm run preview
 ```
 
-## Fonctionnalités présentes
+## Fonctionnalités
 
 - Accueil avec statistiques, progression, nouveautés et activité récente.
 - Catalogue des cosmétiques, recherche, filtres, tri et pagination.
 - Collection personnelle avec doublons et favoris.
-- Sept boosters gratuits en monnaie virtuelle, avec tirages et animation d'ouverture.
+- Sept boosters avec probabilités et animation d'ouverture.
 - Rareté TCG attribuée de façon stable par cosmétique, séparée de la rareté officielle Fortnite.
 - Boutique, actualités, carte, playlists et bannières quand les endpoints les renvoient.
-- Profil local, récompense quotidienne, historique des ouvertures.
-- Export/import JSON, réinitialisation et préférences.
-- États d'erreur indépendants par endpoint et cache facultatif des petites réponses API.
+- Comptes par adresse e-mail et mot de passe via Better Auth.
+- Profils, coins, récompenses quotidiennes, collection, favoris et historique synchronisés avec Cloudflare D1.
+- Export JSON des données joueur.
 
-## Données locales
+## Architecture de production
 
-La progression du joueur est stockée dans `localStorage` sous la clé `dropzone_player_v1`. Aucun backend, compte Epic, système de paiement, IndexedDB ou stockage d'image n'est utilisé. Les images restent chargées depuis les URLs fournies par Fortnite-API.com. Les petites réponses API peuvent être mises en cache localement pendant 15 minutes ; le gros catalogue est conservé en mémoire afin de ne pas saturer le quota `localStorage`.
+- Frontend : React + Vite sur Cloudflare Pages.
+- Backend : Cloudflare Pages Functions dans `functions/`.
+- Authentification : Better Auth, email + mot de passe.
+- Base : Cloudflare D1, liaison `DB`.
+- Secret requis : `BETTER_AUTH_SECRET`.
 
-Le bouton d'actualisation force une nouvelle requête API. En cas d'échec d'un endpoint, les autres sections restent utilisables.
+Les actions sensibles (récompense quotidienne, ouverture de booster, débit des coins et génération des tirages) sont exécutées côté serveur. Le navigateur ne peut pas choisir les cartes qu'il reçoit ni modifier directement son solde.
 
-## Raretés et boosters
+## Déploiement
 
-Les raretés TCG sont calculées de manière déterministe à partir de l'identifiant du cosmétique : une même carte conserve donc sa rareté TCG dans tout le catalogue et dans chaque tirage. Les probabilités des boosters sont centralisées dans `src/data/rarity.ts`. Il s'agit d'une classification propre à DROPZONE et non de la rareté officielle de Fortnite.
+Voir [`SETUP-CLOUDFLARE.md`](./SETUP-CLOUDFLARE.md) pour la création de D1, le SQL d'initialisation, les bindings, le secret, la compatibilité Workers et les étapes de mise en production.
 
-## API
+Les Pages Functions nécessitent une intégration Git ou un déploiement Wrangler. Le téléversement direct depuis le tableau de bord Pages ne prend pas en charge les Functions.
+
+## API Fortnite
 
 Base utilisée : `https://fortnite-api.com`
 
 Documentation : https://dash.fortnite-api.com/
 
 Les endpoints sont regroupés dans `src/data/api.ts`. Certaines routes peuvent être indisponibles ou renvoyer des formes de données différentes ; chaque section affiche un état vide ou une erreur plutôt que d'inventer des objets.
+
+## Données
+
+`player_profiles`, `player_inventory`, `booster_history` et `wallet_transactions` sont stockés dans D1. Les utilisateurs, comptes de connexion, mots de passe hachés et sessions sont gérés par Better Auth dans les tables `user`, `account`, `session` et `verification`. Les préférences son/animations restent locales.
+
+La vérification des adresses e-mail et la récupération de mot de passe ne sont pas activées dans cette version : elles nécessitent un fournisseur d'envoi d'e-mails. Les anciennes données `localStorage` du site public ne sont pas automatiquement migrées.
+
+## Raretés et boosters
+
+Les raretés TCG sont calculées de manière déterministe à partir de l'identifiant du cosmétique : une même carte conserve donc sa rareté TCG dans tout le catalogue et dans chaque tirage. Les probabilités des boosters sont centralisées dans `src/data/rarity.ts`. Il s'agit d'une classification propre à DROPZONE et non de la rareté officielle de Fortnite.
 
 ## Identité et propriété intellectuelle
 
