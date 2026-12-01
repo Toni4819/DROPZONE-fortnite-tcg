@@ -1,0 +1,25 @@
+# Configuration Cloudflare Pages de DROPZONE.
+# Une fois ce fichier présent, il fait foi : les bindings ne se modifient plus
+# dans le tableau de bord mais ici. Les secrets (BETTER_AUTH_SECRET) restent
+# gérés dans le tableau de bord, par environnement, et ne doivent JAMAIS figurer ici.
+# Base générée avec `wrangler pages download config dropzone-fortnite-tcg`.
+
+name = "dropzone-fortnite-tcg"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+# Requis par Better Auth (node:async_hooks, node:crypto).
+compatibility_flags = ["nodejs_compat"]
+
+# Configuration de premier niveau = déploiements Preview (toute branche autre que main).
+[[d1_databases]]
+binding = "DB"
+database_name = "dropzone-preview-db"
+database_id = "2ce8d796-f101-4560-b5ea-c4ae56dd9766"
+migrations_dir = "migrations"
+
+# Production (branche main). Les bindings ne sont pas hérités : ils doivent être redéclarés.
+[[env.production.d1_databases]]
+binding = "DB"
+database_name = "dropzone-db"
+database_id = "f3324983-2e6b-4ecc-a5af-7721b47e5965"
+migrations_dir = "migrations"

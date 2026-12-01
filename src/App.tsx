@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import CosmeticCard, { categoryOf, imageOf } from './components/CosmeticCard';
+import CosmeticCard from './components/CosmeticCard';
+import { categoryOf, imageOf } from './data/cosmetics';
 import { fetchAppData } from './data/api';
 import { BOOSTERS, type BoosterDefinition } from './data/boosters';
 import { BOOSTER_ODDS, getTcgRarity, RARITIES, RARITY_META } from './data/rarity';
@@ -15,6 +16,12 @@ const NAV_GROUPS = [
   { title: 'TON ESPACE', items: [{ id: 'profile', icon: '◉', label: 'Profil' }, { id: 'settings', icon: '⚙', label: 'Paramètres' }] },
 ];
 
+async function fetchPlayerState(): Promise<PlayerState> {
+  const response = await fetch('/api/player', { credentials: 'include', headers: { Accept: 'application/json' } });
+  const payload = await response.json() as { player?: PlayerState; error?: string };
+  if (!response.ok || !payload.player) throw new Error(payload.error || `Erreur serveur ${response.status}`);
+  return { ...payload.player, settings: loadState().settings };
+}
 function formatNumber(value: number): string { return new Intl.NumberFormat('fr-FR').format(value); }
 function getNestedArrays(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
@@ -54,7 +61,11 @@ export default function App() {
   const [rarityFilter, setRarityFilter] = useState('Toutes');
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [page, setPage] = useState(1);
+  // La page revient à 1 dès qu'un filtre change : l'état est lié à la combinaison de filtres courante.
+  const pageKey = `${query}|${categoryFilter}|${rarityFilter}|${activePage}|${sortBy}`;
+  const [pageState, setPageState] = useState({ key: pageKey, page: 1 });
+  const page = pageState.key === pageKey ? pageState.page : 1;
+  const setPage = (update: (value: number) => number) => setPageState({ key: pageKey, page: update(page) });
   const [selectedCosmetic, setSelectedCosmetic] = useState<Cosmetic | null>(null);
   const [selectedBooster, setSelectedBooster] = useState<BoosterDefinition>(BOOSTERS[0]);
   const [lastPull, setLastPull] = useState<Array<{ cosmetic: Cosmetic; rarity: TcgRarity }> | null>(null);
@@ -64,36 +75,33 @@ export default function App() {
   const [showAllShop, setShowAllShop] = useState(false);
 
   const persist = useCallback((next: PlayerState) => { setPlayer(next); saveState(next); }, []);
-  const syncPlayer = useCallback(async () => {
+  // Les setState se font dans les callbacks .then (jamais de façon synchrone dans un effet) ;
+  // au montage, playerLoading et loading valent déjà true.
+  const loadPlayer = useCallback(() => fetchPlayerState().then(
+    (next) => { setPlayer(next); saveState(next); },
+    (error: unknown) => { setPlayerError(error instanceof Error ? error.message : 'Impossible de charger ton compte.'); },
+  ).finally(() => setPlayerLoading(false)), []);
+  const syncPlayer = useCallback(() => {
     setPlayerLoading(true);
     setPlayerError('');
-    try {
-      const response = await fetch('/api/player', { credentials: 'include', headers: { Accept: 'application/json' } });
-      const payload = await response.json() as { player?: PlayerState; error?: string };
-      if (!response.ok || !payload.player) throw new Error(payload.error || `Erreur serveur ${response.status}`);
-      const next = { ...payload.player, settings: loadState().settings };
-      setPlayer(next);
-      saveState(next);
-    } catch (error) {
-      setPlayerError(error instanceof Error ? error.message : 'Impossible de charger ton compte.');
-    } finally {
-      setPlayerLoading(false);
-    }
-  }, []);
+    return loadPlayer();
+  }, [loadPlayer]);
   const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3000); }, []);
 
-  const refresh = useCallback(async (manual = false) => {
-    if (manual) setRefreshing(true); else setLoading(true);
-    const result = await fetchAppData((key, state) => setEndpointStates((current) => ({ ...current, [key]: state })), manual);
+  const loadAppData = useCallback((manual: boolean) => fetchAppData((key, state) => setEndpointStates((current) => ({ ...current, [key]: state })), manual).then((result) => {
     setData(result);
     setEndpointStates(result.endpointStates);
     setLoading(false);
     setRefreshing(false);
     if (manual) notify(result.cosmetics.length ? 'Données Fortnite actualisées.' : 'Actualisation terminée, mais le catalogue est indisponible.');
-  }, [notify]);
+  }), [notify]);
+  const refresh = useCallback((manual = false) => {
+    if (manual) setRefreshing(true);
+    return loadAppData(manual);
+  }, [loadAppData]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
-  useEffect(() => { void syncPlayer(); }, [syncPlayer]);
+  useEffect(() => { void loadAppData(false); }, [loadAppData]);
+  useEffect(() => { void loadPlayer(); }, [loadPlayer]);
   useEffect(() => { saveState(player); }, [player]);
 
   const cosmeticsById = useMemo(() => new Map(data.cosmetics.map((cosmetic) => [cosmetic.id, cosmetic])), [data.cosmetics]);
@@ -122,7 +130,6 @@ export default function App() {
   const pageSize = 48;
   const totalPages = Math.max(1, Math.ceil(catalogFiltered.length / pageSize));
   const pageItems = catalogFiltered.slice((page - 1) * pageSize, page * pageSize);
-  useEffect(() => { setPage(1); }, [query, categoryFilter, rarityFilter, activePage, sortBy]);
 
   const updatePlayer = (updater: (current: PlayerState) => PlayerState) => persist(updater(player));
 

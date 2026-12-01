@@ -3,7 +3,7 @@ import { loadPlayerState } from '../../_shared/player-state';
 
 // Reset only the collection and opening history. Wallet balance and its ledger
 // are intentionally preserved so this endpoint cannot be used to mint coins.
-export const onRequestPost = async (context: { request: Request; env: Env }) => {
+export const onRequestPost: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
   if (!user) return json({ error: 'Connexion requise.' }, 401);
 
