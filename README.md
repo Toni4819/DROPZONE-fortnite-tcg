@@ -4,7 +4,7 @@ Application web de collection non officielle construite avec React, TypeScript e
 
 ## Démarrer le projet
 
-Prérequis : Node.js 20 ou plus récent.
+Prérequis : Node.js 22.12 ou plus récent.
 
 ```bash
 npm install
@@ -42,9 +42,12 @@ Les actions sensibles (récompense quotidienne, ouverture de booster, débit des
 
 ## Déploiement
 
-Voir [`SETUP-CLOUDFLARE.md`](./SETUP-CLOUDFLARE.md) pour la création de D1, le SQL d'initialisation, les bindings, le secret, la compatibilité Workers et les étapes de mise en production.
+Le projet Cloudflare Pages est relié à ce dépôt GitHub :
 
-Les Pages Functions nécessitent une intégration Git ou un déploiement Wrangler. Le téléversement direct depuis le tableau de bord Pages ne prend pas en charge les Functions.
+- un push sur `main` déploie en **Production** (base D1 `dropzone-db`) ;
+- un push sur toute autre branche crée un déploiement **Preview** (base D1 `dropzone-preview-db`).
+
+Les bindings D1 et le flag `nodejs_compat` sont versionnés dans [`wrangler.toml`](./wrangler.toml). Le secret `BETTER_AUTH_SECRET` reste défini dans le tableau de bord Pages, séparément pour Production et Preview. Les détails (migrations, vérifications avant déploiement) sont dans [`CLAUDE.md`](./CLAUDE.md).
 
 ## API Fortnite
 

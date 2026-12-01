@@ -1,7 +1,7 @@
 import { getAuthenticatedUser, json, type Env } from '../_shared/auth';
 import { ensureProfile, loadPlayerState } from '../_shared/player-state';
 
-export const onRequestGet = async (context: { request: Request; env: Env }) => {
+export const onRequestGet: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
   if (!user) return json({ error: 'Connexion requise.' }, 401);
 

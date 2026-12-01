@@ -1,8 +1,8 @@
 import { getAuthenticatedUser, json, readJson, type Env } from '../../_shared/auth';
 import { loadPlayerState } from '../../_shared/player-state';
 import { BOOSTERS } from '../../../src/data/boosters';
-import { BOOSTER_ODDS, getTcgRarity, RARITIES, type TcgRarity } from '../../../src/data/rarity';
-import type { Cosmetic } from '../../../src/types';
+import { BOOSTER_ODDS, getTcgRarity, RARITIES } from '../../../src/data/rarity';
+import type { Cosmetic, TcgRarity } from '../../../src/types';
 
 interface OpenInput { boosterId?: unknown; }
 interface FortnitePayload { data?: unknown; error?: { message?: string }; }
@@ -58,7 +58,7 @@ function pickRarity(odds: Partial<Record<TcgRarity, number>>): TcgRarity {
   return 'Common';
 }
 
-export const onRequestPost = async (context: { request: Request; env: Env }) => {
+export const onRequestPost: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
   if (!user) return json({ error: 'Connexion requise.' }, 401);
   const body = await readJson<OpenInput>(context.request);
@@ -124,6 +124,7 @@ export const onRequestPost = async (context: { request: Request; env: Env }) => 
     });
   } catch (error) {
     console.error('Erreur ouverture booster:', error);
-    return json({ error: error instanceof Error ? error.message : 'Impossible d’ouvrir ce booster.' }, 502);
+    // Le détail reste dans les logs serveur ; le client reçoit un message générique.
+    return json({ error: 'Impossible d’ouvrir ce booster pour le moment. Réessaie dans un instant.' }, 502);
   }
 };

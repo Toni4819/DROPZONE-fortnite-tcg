@@ -2,3 +2,10 @@ node_modules
 dist
 *.local
 .DS_Store
+
+# Cloudflare / secrets locaux
+.dev.vars
+.dev.vars.*
+.wrangler
+.env
+.env.*

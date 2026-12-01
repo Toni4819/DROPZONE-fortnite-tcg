@@ -2,7 +2,7 @@ import { getAuthenticatedUser, json, readJson, type Env } from '../../_shared/au
 
 interface FavoriteInput { cosmeticId?: unknown; favorite?: unknown; }
 
-export const onRequestPost = async (context: { request: Request; env: Env }) => {
+export const onRequestPost: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
   if (!user) return json({ error: 'Connexion requise.' }, 401);
   const body = await readJson<FavoriteInput>(context.request);

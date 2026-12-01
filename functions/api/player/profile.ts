@@ -2,7 +2,7 @@ import { getAuthenticatedUser, json, readJson, type Env } from '../../_shared/au
 
 interface ProfileInput { name?: unknown; avatar?: unknown; }
 
-export const onRequestPatch = async (context: { request: Request; env: Env }) => {
+export const onRequestPatch: PagesFunction<Env> = async (context) => {
   const user = await getAuthenticatedUser(context.request, context.env);
   if (!user) return json({ error: 'Connexion requise.' }, 401);
 
