@@ -7,3 +7,178 @@
 
 /* Authentification DROPZONE */
 .auth-screen{min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 20%,#26364f 0,transparent 52%),#0d1018}.auth-card{width:min(440px,100%);padding:34px;border:1px solid #ffffff1b;border-radius:16px;background:linear-gradient(145deg,#1b2433,#121824);box-shadow:0 28px 90px #0008}.auth-brand{display:flex;align-items:center;gap:12px;margin-bottom:32px}.auth-card>.eyebrow{color:#ffad70}.auth-card h1{font:900 42px/.95 'Barlow Condensed';margin:12px 0 9px}.auth-description{font-size:11px;line-height:1.75;color:#9aa8bc;margin:0 0 22px}.auth-form{display:flex;flex-direction:column;gap:14px}.auth-form label{display:flex;flex-direction:column;gap:7px;color:#aebbd0;font-size:9px;font-weight:800;letter-spacing:.6px}.auth-form input{height:42px;width:100%;padding:0 12px;border:1px solid #ffffff1a;border-radius:8px;background:#0e1420;color:#f3f5fa;font-size:11px;outline:none}.auth-form input:focus{border-color:#ff9b55aa;box-shadow:0 0 0 3px #ff9b5518}.auth-form input::placeholder{color:#657287}.auth-submit{width:100%;height:43px;margin-top:3px}.auth-error{padding:10px 12px;border:1px solid #ef777744;border-radius:7px;background:#ef777711;color:#ffaaaa;font-size:9px;line-height:1.5}.auth-switch{text-align:center;margin-top:18px;color:#95a2b7;font-size:9px}.auth-switch button{border:0;background:none;color:#ffad70;font-size:9px;font-weight:800;padding:0 3px}.auth-footnote{text-align:center;color:#68768c;font-size:8px;line-height:1.6;margin:22px 0 0}.auth-loading{display:flex;align-items:center;flex-direction:column;gap:18px;color:#9caabe;font:800 10px 'DM Sans';letter-spacing:1.5px}.auth-loading .brand-mark{display:grid}.account-email{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#8f9db2;font-size:8px}.account-logout{height:31px;padding:0 10px;border:1px solid #ffffff1c;border-radius:8px;background:#171d29;color:#aeb8c9;font-size:9px;font-weight:700}.sync-screen{min-height:100vh;display:grid;place-items:center;padding:24px;color:#aeb8c9;text-align:center}.sync-screen strong{display:block;color:#ffad70;font:900 24px 'Barlow Condensed';margin-bottom:9px}.sync-screen p{font-size:10px;line-height:1.6}.sync-screen button{margin-top:12px}
+
+/* ---- Images des cartes : centrées, jamais rognées (ombre courte, zoom léger, dégradé bas atténué) ---- */
+.card-art img{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain;object-position:center;filter:drop-shadow(0 4px 8px #0006)}
+.cosmetic-card:hover .card-art img{transform:scale(1.03)}
+.card-art:after{background:linear-gradient(180deg,transparent 72%,#10172259)}
+.card-no-image{position:absolute;inset:0;display:grid;place-items:center;font-size:30px;color:#ffb16e}
+.modal-art{height:405px}
+.modal-art img{position:absolute;inset:14px;width:calc(100% - 28px);height:calc(100% - 28px);max-height:none;object-fit:contain;object-position:center}
+.modal-video{position:absolute;inset:0;width:100%;height:100%;border:0;z-index:2}
+.card-wish{position:absolute;z-index:4;left:8px;bottom:8px;color:#ff7eb6;font-size:13px;text-shadow:0 1px 5px #000a}
+.card-fav{position:absolute;z-index:4;right:8px;top:30px;color:#ffce71;font-size:12px;text-shadow:0 1px 5px #000a}
+@media(max-width:700px){.modal-art{height:230px}}
+
+/* ---- Monnaies, avatars, contrôles ---- */
+.currency{display:inline-flex;align-items:center;gap:5px;font-weight:800;white-space:nowrap}
+.currency i{font-style:normal}
+.currency-coins i{color:#ffad5c}
+.currency-crowns i{color:#f4d775}
+.wallet-button.crowns{border-color:#f4d77533;background:#f4d77510;color:#f7e6b0}
+.avatar{display:inline-grid;place-items:center;flex-shrink:0;overflow:hidden;font-weight:900;font-family:'Barlow Condensed';color:#ffd2aa;background:linear-gradient(145deg,#ff9d59,#5c5268)}
+.avatar img{width:100%;height:100%;object-fit:cover}
+.avatar-sm{width:31px;height:31px;border-radius:9px;font-size:15px}
+.avatar-md{width:44px;height:44px;border-radius:12px;font-size:21px}
+.avatar-lg{width:70px;height:70px;border-radius:18px;font-size:34px}
+.segmented{display:inline-flex;border:1px solid var(--line);background:#161c28;border-radius:8px;padding:3px;gap:2px;flex-shrink:0}
+.segmented button{border:0;border-radius:6px;background:transparent;color:#8e9bb0;padding:7px 11px;font-size:9px;font-weight:800}
+.segmented button.active{background:#2b3445;color:#ffb178}
+.setting-row select{border:1px solid var(--line);border-radius:8px;background:#171d29;color:#b5c0d0;padding:8px 10px;font-size:9px;max-width:220px}
+.tab-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tab-row button{border:1px solid var(--line);background:#171d29;color:#9eabc1;border-radius:8px;padding:9px 13px;font-size:9px;font-weight:800}
+.tab-row button.active{border-color:#ff9a4a55;background:#ff9a4a18;color:#ffc18a}
+.back-link{display:inline-block;margin-bottom:12px;font-size:10px}
+.centered{justify-content:center}
+.search-box.wide{width:100%}
+
+/* ---- Barre du haut : notifications ---- */
+.notif-wrap{position:relative}
+.notif-button{position:relative;height:31px;width:34px;border:1px solid var(--line);border-radius:8px;background:#171d29;font-size:14px}
+.notif-button i{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:9px;background:#ff6b5b;color:#fff;font:800 8px/16px 'DM Sans';font-style:normal}
+.notif-overlay{position:fixed;inset:0;z-index:20}
+.notif-panel{position:absolute;right:0;top:40px;z-index:21;width:min(340px,86vw);max-height:420px;overflow:auto;background:#1a2130;border:1px solid #ffffff22;border-radius:12px;box-shadow:0 18px 50px #0009;padding:8px}
+.notif-head{display:flex;justify-content:space-between;align-items:center;padding:6px 8px 10px}
+.notif-head strong{font:800 17px 'Barlow Condensed'}
+.notif-head button{border:0;background:none;color:#8e9bb0;font-size:17px}
+.notif-item{display:flex;gap:10px;width:100%;text-align:left;border:0;background:transparent;border-radius:8px;padding:9px 8px;align-items:flex-start}
+.notif-item:disabled{opacity:1;cursor:default}
+.notif-item:hover:not(:disabled){background:#ffffff08}
+.notif-item.unread{background:#ff9a4a10}
+.notif-item strong,.notif-item small{display:block}
+.notif-item strong{font-size:10px;font-weight:600;line-height:1.45}
+.notif-item small{font-size:8px;color:#7f8da2;margin-top:3px}
+.notif-icon{width:24px;height:24px;flex-shrink:0;border-radius:7px;display:grid;place-items:center;background:#ffffff0a;color:#ffb16e;font-size:12px}
+
+/* ---- Quêtes, série ---- */
+.streak-panel{margin-bottom:8px;background:radial-gradient(circle at 8% 30%,#ff8a3d24,transparent 35%),linear-gradient(145deg,#24202a,#171c29)}
+.streak-head{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+.streak-head>div:nth-child(2){flex:1;min-width:200px}
+.streak-head h3{font:800 23px 'Barlow Condensed';margin:4px 0}
+.streak-head p{font-size:9px;color:#9aa6b8;line-height:1.6;margin:0}
+.streak-flame{width:78px;height:78px;border-radius:50%;display:grid;place-items:center;align-content:center;font-size:24px;background:radial-gradient(circle,#ff8a3d40,#ff8a3d08 70%);border:1px solid #ffbd7140}
+.streak-flame strong{font:900 22px/1 'Barlow Condensed';color:#ffc17d}
+.streak-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;margin-top:18px}
+.streak-day{border:1px solid var(--line);border-radius:10px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:5px;background:#ffffff04;font-size:10px}
+.streak-day small{font-size:8px;font-weight:800;color:#8e9bb0;letter-spacing:1px}
+.streak-day.past{opacity:.55;border-color:#60c69744}
+.streak-day.today{border-color:#ff9a4a88;background:#ff9a4a14;box-shadow:0 0 20px #ff9a4a1a}
+.quest-list{display:flex;flex-direction:column;gap:2px;padding:8px 19px}
+.quest-row{display:flex;align-items:center;gap:16px;padding:12px 0;border-bottom:1px solid #ffffff0a}
+.quest-list>.quest-row:last-child,.achievement-wrap:last-child .quest-row{border-bottom:0}
+.quest-main{flex:1;min-width:0}
+.quest-main strong{display:block;font-size:11px;margin-bottom:7px}
+.quest-progress{display:flex;align-items:center;gap:10px}
+.quest-progress .progress-track{flex:1;max-width:320px;height:6px}
+.quest-progress small{font-size:8px;color:#8491a5;white-space:nowrap}
+.quest-reward{display:flex;gap:10px;font-size:11px;min-width:110px;justify-content:flex-end}
+.quest-row .button{min-width:96px}
+.quest-row.done{opacity:.55}
+.quest-row.ready .quest-main strong{color:#ffc18a}
+.achievement-wrap{position:relative}
+.tier-dots{position:absolute;left:0;bottom:4px;display:flex;gap:4px}
+.tier-dots i{width:6px;height:6px;border-radius:50%;background:#30394a}
+.tier-dots i.ready{background:#ffb16e}
+.tier-dots i.on{background:#60c697}
+.referral-progress{margin-top:20px}
+.referral-progress h3{font:800 20px 'Barlow Condensed';margin:5px 0}
+.referral-progress p,.referral-progress small{font-size:9px;color:#8c99ad}
+.referral-progress .progress-track{margin:12px 0 6px}
+.mini-quests{display:flex;flex-direction:column;gap:6px;margin:14px 0 4px}
+.mini-quest{display:flex;align-items:center;gap:10px;font-size:10px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#ffffff04}
+.mini-quest>span{font:800 12px 'Barlow Condensed';color:#8e9bb0;min-width:34px}
+.mini-quest strong{flex:1;font-weight:600}
+.mini-quest.ready{border-color:#ff9a4a55}
+.mini-quest.ready>span{color:#ffb16e}
+.mini-quest.done{opacity:.55}
+.mini-quest.done>span{color:#60c697}
+
+/* ---- Modale : actions, économie, cadeaux ---- */
+.modal-actions{display:flex;flex-wrap:wrap;gap:7px;margin:4px 0 12px}
+.modal-economy{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-top:1px solid #ffffff0b}
+.modal-economy strong,.modal-economy small{display:block}
+.modal-economy strong{font-size:10px}
+.modal-economy small{font-size:8px;color:#8491a5;margin-top:3px;line-height:1.5}
+.modal-economy .button{display:inline-flex;gap:7px;align-items:center;flex-shrink:0}
+.gift-picker{display:flex;flex-direction:column;gap:4px;max-height:190px;overflow:auto;padding:6px 0}
+.user-row{display:flex;align-items:center;gap:10px;width:100%;border:1px solid var(--line);background:#ffffff05;border-radius:8px;padding:6px 9px;text-align:left}
+.user-row strong{flex:1;font-size:10px}
+.user-row span{font-size:9px;color:#ffad70;font-weight:800}
+
+/* ---- Communauté, classement ---- */
+.user-list{display:flex;flex-direction:column;margin-top:10px}
+.panel.user-list{margin-top:0;padding:8px 19px}
+.user-line{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #ffffff0a}
+.user-line:last-child{border-bottom:0}
+.user-link{display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;text-align:left;min-width:0}
+.user-link strong{font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user-actions{display:flex;gap:6px;flex-shrink:0;align-items:center}
+.relation-pill{display:inline-block;border:1px solid #60c69755;background:#60c69714;color:#8be0b6;border-radius:8px;padding:8px 11px;font-size:9px;font-weight:800}
+.profile-title{font:900 28px 'Barlow Condensed';margin:4px 0}
+.uuid{font-family:ui-monospace,Consolas,monospace;word-break:break-all}
+.profile-wallet strong+strong{margin-top:4px}
+.leader-me{display:flex;align-items:baseline;gap:12px;margin-bottom:12px;padding:14px 19px}
+.leader-me span{font-size:9px;color:#8e9bb0;font-weight:800;letter-spacing:1px;text-transform:uppercase}
+.leader-me strong{font:900 26px 'Barlow Condensed';color:#ffc18a}
+.leader-me small{font-size:9px;color:#8491a5}
+.leader-list{display:flex;flex-direction:column;padding:6px 12px}
+.leader-row{display:flex;align-items:center;gap:12px;border:0;background:transparent;border-radius:8px;padding:9px 8px;text-align:left;width:100%}
+.leader-row:hover{background:#ffffff06}
+.leader-row.mine{background:#ff9a4a12}
+.leader-rank{width:30px;font:900 18px 'Barlow Condensed';color:#647187;text-align:center}
+.top-1 .leader-rank{color:#f4d775}.top-2 .leader-rank{color:#c9d3e2}.top-3 .leader-rank{color:#e3a06a}
+.leader-row strong{flex:1;font-size:11px}
+.leader-row b{font:800 17px 'Barlow Condensed'}
+.leader-row small{font-size:8px;color:#7f8da2;min-width:90px}
+button.top-pull{width:100%;border:0;border-bottom:1px solid #ffffff0b;background:none;text-align:left}
+
+/* ---- Paramètres, compte ---- */
+.settings-form{display:flex;flex-direction:column;gap:11px;margin:12px 0 6px;align-items:flex-start}
+.settings-form.inline{flex-direction:row;align-items:flex-end;flex-wrap:wrap}
+.settings-form label{display:flex;flex-direction:column;gap:6px;width:100%;max-width:420px;color:#aebbd0;font-size:9px;font-weight:800;letter-spacing:.4px}
+.settings-form.inline label{width:auto;flex:1;min-width:180px}
+.settings-form input,.auth-form input{font:inherit;font-size:11px}
+.settings-form input{height:38px;width:100%;padding:0 11px;border:1px solid #ffffff1a;border-radius:8px;background:#0e1420;color:#f3f5fa;outline:none}
+.settings-form input:focus{border-color:#ff9b55aa}
+.settings-form small,.auth-form small{font-size:8px;font-weight:500;color:#7f8da2;letter-spacing:0}
+.uuid-line{display:flex;align-items:center;gap:9px;font-size:9px;color:#8491a5;flex-wrap:wrap}
+.uuid-line code,.referral-code code{font-family:ui-monospace,Consolas,monospace;font-size:10px;color:#dbe2ef;background:#0e1420;border:1px solid #ffffff14;border-radius:6px;padding:5px 8px;word-break:break-all}
+.referral-code{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.referral-code code{font-size:15px;letter-spacing:2px;color:#ffc18a}
+.settings-panel .storage-note{margin-top:8px}
+.live-status{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:4px}
+.live-status strong{font-size:9px;letter-spacing:1.3px}
+.live-status small{font-size:8px;color:#7f8da2}
+.live-dot.warn{background:#f0bb62;box-shadow:0 0 9px #f0bb62}
+
+/* ---- Inscription ---- */
+.auth-top{display:flex;justify-content:space-between;align-items:flex-start}
+.auth-prefs{display:flex;gap:6px}
+.auth-prefs button{height:28px;min-width:32px;border:1px solid #ffffff1c;border-radius:7px;background:#ffffff08;color:#aeb8c9;font-size:9px;font-weight:800}
+
+/* ---- Ouverture : carte de la wishlist ---- */
+.pull-card.wish-hit .cosmetic-card{box-shadow:0 0 0 2px #ff7eb6,0 0 26px #ff7eb655}
+.pull-rarity.wish{color:#ff7eb6}
+
+/* ---- Musique du salon (lecteur YouTube visible) ---- */
+.music-player{position:fixed;left:calc(var(--sidebar) + 18px);bottom:18px;z-index:25;width:240px;background:#1a2130;border:1px solid #ffffff22;border-radius:12px;overflow:hidden;box-shadow:0 14px 40px #0008}
+.music-player iframe{display:block;width:240px;height:135px;border:0}
+.music-meta{display:flex;align-items:center;gap:9px;padding:9px 10px 0}
+.music-meta img{width:30px;height:30px;border-radius:6px;object-fit:contain;background:#283044}
+.music-meta div{min-width:0}
+.music-meta small{display:block;font-size:7px;letter-spacing:1px;color:#8e9bb0;font-weight:800;text-transform:uppercase}
+.music-meta strong{display:block;font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.music-controls{display:flex;gap:6px;padding:8px 10px 10px}
+.music-controls button{flex:1;height:28px;border:1px solid var(--line);border-radius:7px;background:#ffffff08;color:#dbe2ef;font-size:11px}
+@media(max-width:700px){.music-player{left:12px;bottom:72px;width:200px}.music-player iframe{width:200px;height:113px}.streak-days{grid-template-columns:repeat(4,minmax(0,1fr))}.quest-row{flex-wrap:wrap}.quest-reward{min-width:0;justify-content:flex-start}.topbar-actions{gap:7px}.notif-panel{position:fixed;left:10px;right:10px;top:60px;width:auto}}
+@media(max-width:480px){.wallet-button.crowns,.account-logout{display:none}}

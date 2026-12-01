@@ -1,23 +1,44 @@
+import type { CategoryKey } from '../types';
+
+// PARTAGÉ avec le backend : un booster par catégorie de cosmétique, même prix et mêmes cotes pour tous.
 export interface BoosterDefinition {
-  id: string;
-  name: string;
-  subtitle: string;
-  description: string;
+  id: CategoryKey;
   cards: number;
   price: number;
   accent: string;
   icon: string;
-  categories?: string[];
-  oddsKey: string;
-  tag: string;
 }
 
-export const BOOSTERS: BoosterDefinition[] = [
-  { id: 'classic', name: 'Drop standard', subtitle: 'Le début de ta collection', description: 'Un assortiment de cosmétiques Fortnite, avec une chance de tomber sur une carte brillante.', cards: 5, price: 100, accent: '#5e9cff', icon: '✦', oddsKey: 'classic', tag: 'POPULAIRE' },
-  { id: 'rare', name: 'Drop premium', subtitle: 'Plus de chances, plus de prestige', description: 'Un booster optimisé pour trouver des cartes rares et épiques.', cards: 5, price: 220, accent: '#b67aff', icon: '✧', oddsKey: 'rare', tag: 'BONNE VALEUR' },
-  { id: 'legendary', name: 'Drop légendaire', subtitle: 'Le haut du panier', description: 'Un tirage orienté vers les raretés élevées.', cards: 5, price: 450, accent: '#ffb34e', icon: '♛', oddsKey: 'legendary', tag: 'CHANCES BOOSTÉES' },
-  { id: 'lego', name: 'Drop LEGO', subtitle: 'Construis ta vitrine', description: 'Cosmétiques et contenus associés à l’univers LEGO Fortnite.', cards: 5, price: 160, accent: '#68d7a1', icon: '▦', oddsKey: 'lego', categories: ['lego', 'lego kit'], tag: 'THÉMATIQUE' },
-  { id: 'music', name: 'Drop Festival', subtitle: 'À toi la scène', description: 'Musiques, pistes et instruments compatibles avec Fortnite Festival.', cards: 5, price: 160, accent: '#f17bcb', icon: '♫', oddsKey: 'music', categories: ['music', 'instrument', 'track'], tag: 'THÉMATIQUE' },
-  { id: 'vehicles', name: 'Drop mécanique', subtitle: 'Passe la seconde', description: 'Véhicules, carrosseries et cosmétiques automobiles.', cards: 5, price: 160, accent: '#69c5df', icon: '◈', oddsKey: 'vehicles', categories: ['car', 'vehicle'], tag: 'THÉMATIQUE' },
-  { id: 'ultimate', name: 'Drop ultime', subtitle: 'Le grand frisson', description: 'Le meilleur booster de la série, avec 7 cartes par ouverture.', cards: 7, price: 700, accent: '#f5d875', icon: '✹', oddsKey: 'ultimate', tag: 'PRESTIGE' },
+export const BOOSTER_CARDS = 5;
+export const BOOSTER_PRICE = 100;
+
+const DEFINITIONS: Array<[CategoryKey, string, string]> = [
+  ['outfit', '#ff8c43', '♟'],
+  ['backpack', '#5e9cff', '◒'],
+  ['pickaxe', '#b67aff', '⛏'],
+  ['glider', '#69c5df', '⌂'],
+  ['emote', '#f17bcb', '✺'],
+  ['emoji', '#ffd166', '☺'],
+  ['spray', '#ff6b73', '✎'],
+  ['banner', '#91a0b7', '⚑'],
+  ['wrap', '#68d7a1', '◈'],
+  ['loadingscreen', '#7f8cff', '▭'],
+  ['contrail', '#9be7ff', '≋'],
+  ['music', '#f5d875', '♫'],
+  ['jamtrack', '#ff9fd5', '♪'],
+  ['instrument', '#ffb34e', '♬'],
+  ['vehicle', '#53c78a', '⛟'],
+  ['legokit', '#ffcf3f', '▦'],
+  ['shoe', '#c4a5ff', '⌓'],
+  ['sidekick', '#7ee0c3', '❖'],
+  ['aura', '#d4f06b', '✧'],
+  ['bean', '#ff7eb6', '●'],
 ];
+
+export const BOOSTERS: BoosterDefinition[] = DEFINITIONS.map(([id, accent, icon]) => ({
+  id, accent, icon, cards: BOOSTER_CARDS, price: BOOSTER_PRICE,
+}));
+
+export function findBooster(id: string): BoosterDefinition | undefined {
+  return BOOSTERS.find((booster) => booster.id === id);
+}

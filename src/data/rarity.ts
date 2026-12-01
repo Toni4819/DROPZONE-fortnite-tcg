@@ -13,8 +13,8 @@ export const RARITY_META: Record<TcgRarity, { label: string; color: string; weig
 };
 
 // Attribution stable : un cosmétique garde la même rareté TCG dans toutes les ouvertures.
-export function getTcgRarity(cosmetic: Cosmetic): TcgRarity {
-  const id = cosmetic.id || cosmetic.name;
+// Ne dépend que de l'identifiant, ce qui permet au serveur de la calculer sans catalogue.
+export function getTcgRarityById(id: string): TcgRarity {
   let hash = 2166136261;
   for (let i = 0; i < id.length; i++) hash = Math.imul(hash ^ id.charCodeAt(i), 16777619);
   const roll = (hash >>> 0) % 10000 / 100;
@@ -27,14 +27,13 @@ export function getTcgRarity(cosmetic: Cosmetic): TcgRarity {
   return 'Common';
 }
 
-export const BOOSTER_ODDS: Record<string, Partial<Record<TcgRarity, number>>> = {
-  classic: { Common: 52, Uncommon: 25, Rare: 14, Epic: 6, Legendary: 2.5, Mythic: 0.4, Exclusive: 0.1 },
-  rare: { Common: 28, Uncommon: 28, Rare: 25, Epic: 13, Legendary: 4.5, Mythic: 1, Exclusive: 0.5 },
-  legendary: { Common: 10, Uncommon: 15, Rare: 27, Epic: 27, Legendary: 16, Mythic: 4, Exclusive: 2 },
-  lego: { Common: 48, Uncommon: 26, Rare: 15, Epic: 7, Legendary: 3, Mythic: 0.8, Exclusive: 0.2 },
-  music: { Common: 35, Uncommon: 28, Rare: 20, Epic: 11, Legendary: 4.5, Mythic: 1, Exclusive: 0.5 },
-  vehicles: { Common: 36, Uncommon: 28, Rare: 20, Epic: 10, Legendary: 4, Mythic: 1.5, Exclusive: 0.5 },
-  ultimate: { Common: 12, Uncommon: 16, Rare: 24, Epic: 24, Legendary: 16, Mythic: 6, Exclusive: 2 },
+export function getTcgRarity(cosmetic: Cosmetic): TcgRarity {
+  return getTcgRarityById(cosmetic.id || cosmetic.name);
+}
+
+// Cotes uniques : tous les boosters ont la même répartition (total = 100).
+export const BOOSTER_ODDS: Partial<Record<TcgRarity, number>> = {
+  Common: 50, Uncommon: 26, Rare: 14, Epic: 6.5, Legendary: 2.8, Mythic: 0.55, Exclusive: 0.15,
 };
 
 export function chooseRarity(odds: Partial<Record<TcgRarity, number>>): TcgRarity {

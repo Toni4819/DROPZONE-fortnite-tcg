@@ -1,28 +1,43 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import CosmeticCard from './components/CosmeticCard';
+import CosmeticModal from './components/CosmeticModal';
+import AccountSettings from './components/AccountSettings';
+import MusicPlayer from './components/MusicPlayer';
+import NotificationsMenu from './components/NotificationsMenu';
+import QuestsPage from './components/QuestsPage';
+import { CommunityPage, LeaderboardPage, PublicProfilePage } from './components/SocialPages';
+import { ApiEmpty, Avatar, Currency, EmptyNotice, PageHeading, Segmented, SettingToggle, StatCard } from './components/ui';
 import { categoryOf, imageOf } from './data/cosmetics';
 import { fetchAppData } from './data/api';
-import { BOOSTERS, type BoosterDefinition } from './data/boosters';
+import { BOOSTERS, findBooster } from './data/boosters';
 import { BOOSTER_ODDS, getTcgRarity, RARITIES, RARITY_META } from './data/rarity';
-import { exportState, loadState, saveState } from './data/storage';
+import { streakReward } from './data/economy';
+import { claimableCount, claimKey, DAILY_QUESTS, isQuestComplete, questProgress } from './data/quests';
+import { createDefaultState, exportState } from './data/storage';
+import { notificationText } from './data/notifications';
+import { apiFetch, errorMessage } from './data/server';
+import { updateSettings, useSettings } from './data/settings';
 import { authClient } from './data/auth-client';
-import type { AppData, Cosmetic, EndpointState, OwnedCard, PlayerState, TcgRarity } from './types';
+import { useI18n, type MessageKey } from './i18n';
+import type { AppData, CategoryKey, Cosmetic, EndpointState, Language, PlayerState, PullCard, TcgRarity, ThemeSetting, UserSummary } from './types';
+
+type Page = 'home' | 'boosters' | 'quests' | 'collection' | 'wishlist' | 'catalogue' | 'new' | 'community' | 'leaderboard' | 'player'
+  | 'shop' | 'news' | 'map' | 'modes' | 'profile' | 'settings';
 
 const EMPTY_DATA: AppData = { cosmetics: [], newCosmetics: [], shop: null, news: null, playlists: [], banners: [], map: null, endpointStates: {} };
-const NAV_GROUPS = [
-  { title: 'LE JEU', items: [{ id: 'home', icon: '⌂', label: 'Accueil' }, { id: 'boosters', icon: '▣', label: 'Boosters', badge: 'À OUVRIR' }] },
-  { title: 'COLLECTION', items: [{ id: 'collection', icon: '▤', label: 'Ma collection' }, { id: 'catalogue', icon: '▦', label: 'Catalogue' }] },
-  { title: 'FORTNITE', items: [{ id: 'shop', icon: '◈', label: 'Boutique' }, { id: 'new', icon: '✦', label: 'Nouveautés' }, { id: 'news', icon: '◉', label: 'Actualités' }, { id: 'map', icon: '⌖', label: 'Carte de l’île' }, { id: 'modes', icon: '◫', label: 'Modes de jeu' }] },
-  { title: 'TON ESPACE', items: [{ id: 'profile', icon: '◉', label: 'Profil' }, { id: 'settings', icon: '⚙', label: 'Paramètres' }] },
+const NAV_GROUPS: Array<{ title: MessageKey; items: Array<{ id: Page; icon: string; label: MessageKey }> }> = [
+  { title: 'nav.group.game', items: [{ id: 'home', icon: '⌂', label: 'nav.home' }, { id: 'boosters', icon: '▣', label: 'nav.boosters' }, { id: 'quests', icon: '✓', label: 'nav.quests' }] },
+  { title: 'nav.group.collection', items: [{ id: 'collection', icon: '▤', label: 'nav.collection' }, { id: 'wishlist', icon: '♥', label: 'nav.wishlist' }, { id: 'catalogue', icon: '▦', label: 'nav.catalogue' }] },
+  { title: 'nav.group.community', items: [{ id: 'community', icon: '☺', label: 'nav.community' }, { id: 'leaderboard', icon: '♛', label: 'nav.leaderboard' }] },
+  { title: 'nav.group.fortnite', items: [{ id: 'shop', icon: '◈', label: 'nav.shop' }, { id: 'new', icon: '✦', label: 'nav.new' }, { id: 'news', icon: '◉', label: 'nav.news' }, { id: 'map', icon: '⌖', label: 'nav.map' }, { id: 'modes', icon: '◫', label: 'nav.modes' }] },
+  { title: 'nav.group.space', items: [{ id: 'profile', icon: '◎', label: 'nav.profile' }, { id: 'settings', icon: '⚙', label: 'nav.settings' }] },
 ];
+const APP_DATA_REFRESH = 15 * 60 * 1000;
+const PLAYER_REFRESH = 90 * 1000;
 
-async function fetchPlayerState(): Promise<PlayerState> {
-  const response = await fetch('/api/player', { credentials: 'include', headers: { Accept: 'application/json' } });
-  const payload = await response.json() as { player?: PlayerState; error?: string };
-  if (!response.ok || !payload.player) throw new Error(payload.error || `Erreur serveur ${response.status}`);
-  return { ...payload.player, settings: loadState().settings };
-}
-function formatNumber(value: number): string { return new Intl.NumberFormat('fr-FR').format(value); }
+interface PlayerPayload { player: PlayerState; account: { id: string; email: string }; }
+interface PullResult { boosterId: CategoryKey; cards: PullCard[]; wishlistHits: string[]; }
+
 function getNestedArrays(value: unknown): unknown[] {
   if (Array.isArray(value)) return value;
   if (!value || typeof value !== 'object') return [];
@@ -42,134 +57,198 @@ function objectImage(value: unknown): string {
   if (!value || typeof value !== 'object') return '';
   const obj = value as Record<string, unknown>;
   const images = obj.images as Record<string, unknown> | undefined;
-  return String(obj.image || obj.imageUrl || obj.tileImage || images?.[ 'news' ] || images?.[ 'icon' ] || obj.icon || '');
+  return String(obj.image || obj.imageUrl || obj.tileImage || images?.news || images?.icon || obj.icon || '');
 }
 function allOwned(state: PlayerState): number { return Object.values(state.collection).reduce((sum, card) => sum + card.count, 0); }
-function dateKey(): string { return new Date().toISOString().slice(0, 10); }
 
 export default function App() {
-  const [player, setPlayer] = useState<PlayerState>(() => loadState());
+  const { t, lang, formatNumber, formatDate } = useI18n();
+  const settings = useSettings();
+  const { data: session } = authClient.useSession();
+  const [player, setPlayer] = useState<PlayerState>(createDefaultState);
   const [playerLoading, setPlayerLoading] = useState(true);
   const [playerError, setPlayerError] = useState('');
-  const { data: session } = authClient.useSession();
   const [data, setData] = useState<AppData>(EMPTY_DATA);
-  const [activePage, setActivePage] = useState('home');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [endpointStates, setEndpointStates] = useState<Record<string, EndpointState>>({});
+  const [activePage, setActivePage] = useState<Page>('home');
+  const [viewedUser, setViewedUser] = useState('');
+  const [returnPage, setReturnPage] = useState<Page>('community');
   const [query, setQuery] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState('Toutes');
-  const [rarityFilter, setRarityFilter] = useState('Toutes');
+  const [categoryFilter, setCategoryFilter] = useState<CategoryKey | 'all'>('all');
+  const [rarityFilter, setRarityFilter] = useState<TcgRarity | 'all'>('all');
+  const [ownershipFilter, setOwnershipFilter] = useState<'all' | 'owned' | 'missing'>('all');
   const [sortBy, setSortBy] = useState('name');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   // La page revient à 1 dès qu'un filtre change : l'état est lié à la combinaison de filtres courante.
-  const pageKey = `${query}|${categoryFilter}|${rarityFilter}|${activePage}|${sortBy}`;
+  const pageKey = `${query}|${categoryFilter}|${rarityFilter}|${ownershipFilter}|${activePage}|${sortBy}`;
   const [pageState, setPageState] = useState({ key: pageKey, page: 1 });
   const page = pageState.key === pageKey ? pageState.page : 1;
   const setPage = (update: (value: number) => number) => setPageState({ key: pageKey, page: update(page) });
   const [selectedCosmetic, setSelectedCosmetic] = useState<Cosmetic | null>(null);
-  const [selectedBooster, setSelectedBooster] = useState<BoosterDefinition>(BOOSTERS[0]);
-  const [lastPull, setLastPull] = useState<Array<{ cosmetic: Cosmetic; rarity: TcgRarity }> | null>(null);
+  const [selectedBoosterId, setSelectedBoosterId] = useState<CategoryKey>('outfit');
+  const [lastPull, setLastPull] = useState<PullResult | null>(null);
   const [isOpening, setIsOpening] = useState(false);
   const [toast, setToast] = useState('');
-  const [endpointStates, setEndpointStates] = useState<Record<string, EndpointState>>({});
   const [showAllShop, setShowAllShop] = useState(false);
+  const seenNotifications = useRef<Set<string> | null>(null);
+  const toastTimer = useRef(0);
+  const selectedBooster = findBooster(selectedBoosterId) ?? BOOSTERS[0];
 
-  const persist = useCallback((next: PlayerState) => { setPlayer(next); saveState(next); }, []);
-  // Les setState se font dans les callbacks .then (jamais de façon synchrone dans un effet) ;
-  // au montage, playerLoading et loading valent déjà true.
-  const loadPlayer = useCallback(() => fetchPlayerState().then(
-    (next) => { setPlayer(next); saveState(next); },
-    (error: unknown) => { setPlayerError(error instanceof Error ? error.message : 'Impossible de charger ton compte.'); },
-  ).finally(() => setPlayerLoading(false)), []);
+  const notify = useCallback((message: string) => {
+    setToast(message);
+    window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(''), 3500);
+  }, []);
+
+  const cosmeticsById = useMemo(() => new Map(data.cosmetics.map((cosmetic) => [cosmetic.id, cosmetic])), [data.cosmetics]);
+
+  // Reçoit un état serveur et annonce les nouvelles notifications non lues (cadeaux, wishlist…).
+  const receivePlayer = useCallback((next: PlayerState) => {
+    setPlayer(next);
+    const seen = seenNotifications.current;
+    if (seen) {
+      const fresh = next.notifications.filter((item) => !item.read && !seen.has(item.id));
+      if (fresh[0]) notify(notificationText(t, fresh[0], cosmeticsById.get(fresh[0].cosmeticId ?? '')?.name || fresh[0].cosmeticId || ''));
+    }
+    seenNotifications.current = new Set(next.notifications.map((item) => item.id));
+  }, [notify, t, cosmeticsById]);
+
+  // Les setState se font dans les callbacks .then (jamais de façon synchrone dans un effet).
+  const loadPlayer = useCallback(() => apiFetch<PlayerPayload>('/api/player').then(
+    (payload) => { receivePlayer(payload.player); setPlayerError(''); },
+    (error: unknown) => { setPlayerError(errorMessage(error, t('error.loadAccount'))); },
+  ).finally(() => setPlayerLoading(false)), [receivePlayer, t]);
   const syncPlayer = useCallback(() => {
     setPlayerLoading(true);
     setPlayerError('');
     return loadPlayer();
   }, [loadPlayer]);
-  const notify = useCallback((message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3000); }, []);
+  const refreshPlayer = useCallback(() => apiFetch<PlayerPayload>('/api/player').then((payload) => receivePlayer(payload.player), () => undefined), [receivePlayer]);
 
-  const loadAppData = useCallback((manual: boolean) => fetchAppData((key, state) => setEndpointStates((current) => ({ ...current, [key]: state })), manual).then((result) => {
+  const loadAppData = useCallback((language: Language, force: boolean, manual: boolean) => fetchAppData(language, (key, state) => setEndpointStates((current) => ({ ...current, [key]: state })), force).then((result) => {
     setData(result);
     setEndpointStates(result.endpointStates);
     setLoading(false);
     setRefreshing(false);
-    if (manual) notify(result.cosmetics.length ? 'Données Fortnite actualisées.' : 'Actualisation terminée, mais le catalogue est indisponible.');
-  }), [notify]);
-  const refresh = useCallback((manual = false) => {
-    if (manual) setRefreshing(true);
-    return loadAppData(manual);
-  }, [loadAppData]);
+    if (manual) notify(result.cosmetics.length ? t('data.refreshed') : t('data.refreshedEmpty'));
+  }), [notify, t]);
+  const refresh = useCallback(() => {
+    setRefreshing(true);
+    return loadAppData(lang, true, true);
+  }, [loadAppData, lang]);
 
-  useEffect(() => { void loadAppData(false); }, [loadAppData]);
+  useEffect(() => { void loadAppData(lang, false, false); }, [loadAppData, lang]);
   useEffect(() => { void loadPlayer(); }, [loadPlayer]);
-  useEffect(() => { saveState(player); }, [player]);
+  // Actualisation automatique : données Fortnite toutes les 15 min, état joueur toutes les 90 s (onglet visible).
+  useEffect(() => {
+    const appTimer = window.setInterval(() => { void loadAppData(lang, true, false); }, APP_DATA_REFRESH);
+    const playerTimer = window.setInterval(() => { if (document.visibilityState === 'visible') void refreshPlayer(); }, PLAYER_REFRESH);
+    return () => { window.clearInterval(appTimer); window.clearInterval(playerTimer); };
+  }, [loadAppData, refreshPlayer, lang]);
 
-  const cosmeticsById = useMemo(() => new Map(data.cosmetics.map((cosmetic) => [cosmetic.id, cosmetic])), [data.cosmetics]);
   const ownedUnique = Object.keys(player.collection).length;
   const progress = data.cosmetics.length ? Math.min(100, ownedUnique / data.cosmetics.length * 100) : 0;
+  const today = player.quests.day;
+  const checkedInToday = player.profile.lastDailyReward === today;
+  const questsToClaim = claimableCount(player.profile.id, today, player.quests.metrics, player.quests.claimed) + (checkedInToday ? 0 : 1);
+
+  const categoryStats = useMemo(() => {
+    const stats = new Map<CategoryKey, { total: number; owned: number }>();
+    for (const cosmetic of data.cosmetics) {
+      const entry = stats.get(cosmetic.category) ?? { total: 0, owned: 0 };
+      entry.total++;
+      if (player.collection[cosmetic.id]) entry.owned++;
+      stats.set(cosmetic.category, entry);
+    }
+    return stats;
+  }, [data.cosmetics, player.collection]);
 
   const catalogFiltered = useMemo(() => {
-    let items = [...data.cosmetics];
-    const term = query.trim().toLocaleLowerCase('fr');
-    if (term) items = items.filter((item) => `${item.name} ${item.id} ${item.series?.value || ''} ${item.set?.value || ''}`.toLocaleLowerCase('fr').includes(term));
-    if (categoryFilter !== 'Toutes') items = items.filter((item) => categoryOf(item) === categoryFilter);
-    if (rarityFilter !== 'Toutes') items = items.filter((item) => RARITY_META[getTcgRarity(item)].label === rarityFilter);
-    if (activePage === 'collection') items = items.filter((item) => Boolean(player.collection[item.id]));
-    if (activePage === 'new') {
-      const ids = new Set(data.newCosmetics.map((item) => item.id));
-      items = items.filter((item) => ids.has(item.id));
-    }
+    let items: Cosmetic[];
+    if (activePage === 'new') items = [...data.newCosmetics];
+    else if (activePage === 'wishlist') items = Object.keys(player.wishlist).map((id) => cosmeticsById.get(id)).filter((item): item is Cosmetic => Boolean(item));
+    else if (activePage === 'collection') items = Object.keys(player.collection).map((id) => cosmeticsById.get(id)).filter((item): item is Cosmetic => Boolean(item));
+    else items = [...data.cosmetics];
+    const term = query.trim().toLocaleLowerCase(lang);
+    if (term) items = items.filter((item) => `${item.name} ${item.id} ${item.series?.value || ''} ${item.set?.value || ''}`.toLocaleLowerCase(lang).includes(term));
+    if (categoryFilter !== 'all') items = items.filter((item) => categoryOf(item) === categoryFilter);
+    if (rarityFilter !== 'all') items = items.filter((item) => getTcgRarity(item) === rarityFilter);
+    if (activePage === 'catalogue' && ownershipFilter !== 'all') items = items.filter((item) => Boolean(player.collection[item.id]) === (ownershipFilter === 'owned'));
     items.sort((a, b) => {
-      if (sortBy === 'rarity') return RARITIES.indexOf(getTcgRarity(b)) - RARITIES.indexOf(getTcgRarity(a));
-      if (sortBy === 'newest') { const ai = data.newCosmetics.findIndex((item) => item.id === a.id); const bi = data.newCosmetics.findIndex((item) => item.id === b.id); return (ai < 0 ? 999999 : ai) - (bi < 0 ? 999999 : bi); }
-      return a.name.localeCompare(b.name, 'fr');
+      if (sortBy === 'rarity') return RARITIES.indexOf(getTcgRarity(b)) - RARITIES.indexOf(getTcgRarity(a)) || a.name.localeCompare(b.name, lang);
+      if (sortBy === 'newest') return (b.added || '').localeCompare(a.added || '');
+      if (sortBy === 'count') return (player.collection[b.id]?.count ?? 0) - (player.collection[a.id]?.count ?? 0);
+      return a.name.localeCompare(b.name, lang);
     });
     return items;
-  }, [data.cosmetics, data.newCosmetics, query, categoryFilter, rarityFilter, activePage, player.collection, sortBy]);
+  }, [data.cosmetics, data.newCosmetics, query, categoryFilter, rarityFilter, ownershipFilter, activePage, player.collection, player.wishlist, cosmeticsById, sortBy, lang]);
 
   const pageSize = 48;
   const totalPages = Math.max(1, Math.ceil(catalogFiltered.length / pageSize));
   const pageItems = catalogFiltered.slice((page - 1) * pageSize, page * pageSize);
 
-  const updatePlayer = (updater: (current: PlayerState) => PlayerState) => persist(updater(player));
+  function navigate(next: Page) {
+    setActivePage(next);
+    setQuery('');
+    setCategoryFilter('all');
+    setRarityFilter('all');
+    setOwnershipFilter('all');
+    window.scrollTo({ top: 0 });
+  }
 
-  async function openBooster(booster: BoosterDefinition) {
-    if (isOpening) return;
-    if (player.profile.coins < booster.price) { notify('Pas assez de coins. Réclame ta récompense quotidienne !'); return; }
-    if (!data.cosmetics.length) { notify('Le catalogue doit être chargé avant d’ouvrir un booster.'); return; }
-    setSelectedBooster(booster);
+  function openUser(userId: string) {
+    if (userId === player.profile.id && activePage !== 'player') { navigate('profile'); return; }
+    if (activePage !== 'player') setReturnPage(activePage);
+    setViewedUser(userId);
+    setSelectedCosmetic(null);
+    navigate('player');
+  }
+
+  // Exécute une action serveur qui renvoie l'état joueur, puis l'applique.
+  async function playerAction<T extends { player?: PlayerState }>(path: string, body: unknown, success?: (payload: T) => string): Promise<T | null> {
+    try {
+      const payload = await apiFetch<T>(path, { method: 'POST', body });
+      if (payload.player) receivePlayer(payload.player);
+      if (success) notify(success(payload));
+      return payload;
+    } catch (error) {
+      notify(errorMessage(error, t('error.generic')));
+      return null;
+    }
+  }
+
+  async function openBooster(boosterId: CategoryKey) {
+    const booster = findBooster(boosterId);
+    if (!booster || isOpening) return;
+    if (player.profile.coins < booster.price) { notify(t('booster.notEnough')); return; }
+    if (!data.cosmetics.length) { notify(t('booster.needCatalogue')); return; }
+    setSelectedBoosterId(boosterId);
     setLastPull(null);
     setIsOpening(true);
     try {
-      const response = await fetch('/api/player/open-booster', {
-        method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ boosterId: booster.id }),
-      });
-      const payload = await response.json() as { player?: PlayerState; results?: Array<{ cosmetic: Cosmetic; rarity: TcgRarity }>; error?: string };
-      if (!response.ok || !payload.player || !payload.results) throw new Error(payload.error || 'Impossible d’ouvrir ce booster.');
-      await new Promise((resolve) => window.setTimeout(resolve, player.settings.reduceMotion ? 50 : 1150));
-      const next = { ...payload.player, settings: player.settings };
-      persist(next);
-      setLastPull(payload.results);
+      const payload = await apiFetch<{ player: PlayerState; results: PullCard[]; wishlistHits: string[] }>('/api/player/open-booster', { method: 'POST', body: { boosterId } });
+      await new Promise((resolve) => window.setTimeout(resolve, settings.reduceMotion ? 50 : 1150));
+      receivePlayer(payload.player);
+      setLastPull({ boosterId, cards: payload.results, wishlistHits: payload.wishlistHits });
       const top = payload.results.reduce((best, item) => RARITIES.indexOf(item.rarity) > RARITIES.indexOf(best) ? item.rarity : best, 'Common' as TcgRarity);
-      notify(`${payload.results.length} cartes obtenues · meilleure rareté : ${RARITY_META[top].label}`);
+      notify(t('booster.result', { count: payload.results.length, rarity: t(`rarity.${top}`) }));
     } catch (error) {
-      notify(error instanceof Error ? error.message : 'Échec de l’ouverture du booster.');
+      notify(errorMessage(error, t('booster.failed')));
     } finally {
       setIsOpening(false);
     }
   }
 
   async function claimDailyReward() {
-    try {
-      const response = await fetch('/api/player/daily-reward', { method: 'POST', credentials: 'include' });
-      const payload = await response.json() as { player?: PlayerState; error?: string };
-      if (!response.ok || !payload.player) throw new Error(payload.error || 'Récompense indisponible.');
-      persist({ ...payload.player, settings: player.settings });
-      notify('Récompense quotidienne : +150 coins !');
-    } catch (error) {
-      notify(error instanceof Error ? error.message : 'Impossible de récupérer ta récompense.');
-    }
+    await playerAction<{ player: PlayerState; streak: number; reward: { coins: number; crowns: number } }>('/api/player/daily-reward', {}, (payload) =>
+      payload.reward.crowns ? t('streak.rewardCrowns', { day: payload.streak, coins: payload.reward.coins, crowns: payload.reward.crowns }) : t('streak.reward', { day: payload.streak, coins: payload.reward.coins }));
+  }
+
+  async function claimQuest(questId: string) {
+    await playerAction<{ player: PlayerState; reward: { coins: number; crowns: number } }>('/api/player/quests/claim', { questId }, (payload) =>
+      [payload.reward.coins ? `+${formatNumber(payload.reward.coins)} ◆` : '', payload.reward.crowns ? `+${formatNumber(payload.reward.crowns)} ♛` : ''].filter(Boolean).join(' · '));
   }
 
   async function toggleFavorite(id: string) {
@@ -177,47 +256,57 @@ export default function App() {
     if (!existing) return;
     const favorite = !existing.favorite;
     try {
-      const response = await fetch('/api/player/favorite', { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cosmeticId: id, favorite }) });
-      const payload = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(payload.error || 'Impossible de modifier ce favori.');
-      persist({ ...player, collection: { ...player.collection, [id]: { ...existing, favorite } } });
-    } catch (error) { notify(error instanceof Error ? error.message : 'Erreur de sauvegarde du favori.'); }
+      await apiFetch('/api/player/favorite', { method: 'POST', body: { cosmeticId: id, favorite } });
+      setPlayer((current) => ({ ...current, collection: { ...current.collection, [id]: { ...existing, favorite } } }));
+    } catch (error) { notify(errorMessage(error, t('error.generic'))); }
   }
 
-  async function saveProfile() {
+  async function toggleWishlist(id: string) {
+    const wished = !player.wishlist[id];
     try {
-      const response = await fetch('/api/player/profile', { method: 'PATCH', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: player.profile.name, avatar: player.profile.avatar }) });
-      const payload = await response.json() as { error?: string };
-      if (!response.ok) throw new Error(payload.error || 'Profil non enregistré.');
-    } catch (error) { notify(error instanceof Error ? error.message : 'Impossible d’enregistrer le profil.'); }
+      await apiFetch('/api/player/wishlist', { method: 'POST', body: { cosmeticId: id, wished } });
+      notify(wished ? t('wishlist.added') : t('wishlist.removed'));
+      void refreshPlayer();
+    } catch (error) { notify(errorMessage(error, t('error.generic'))); }
   }
 
-  function renderCosmeticGrid(items: Cosmetic[], ownedMode = false) {
-    if (!items.length) return <div className="empty-state"><span>✦</span><h3>{loading ? 'Chargement du catalogue…' : 'Aucun cosmétique trouvé'}</h3><p>{loading ? 'Les données Fortnite arrivent.' : 'Essaie de modifier tes filtres ou actualise les données.'}</p></div>;
-    return <div className={viewMode === 'grid' ? 'card-grid' : 'card-list'}>{items.map((cosmetic, index) => <div className="collection-card-wrap" key={cosmetic.id}>
-      <CosmeticCard cosmetic={cosmetic} count={ownedMode ? player.collection[cosmetic.id]?.count : undefined} owned={ownedMode ? true : undefined} index={index} onClick={() => setSelectedCosmetic(cosmetic)} />
-      {ownedMode && player.collection[cosmetic.id]?.favorite && <span className="favorite-pin">★</span>}
-    </div>)}</div>;
+  async function giftCard(cosmeticId: string, friend: UserSummary) {
+    const result = await playerAction('/api/social/gift', { friendId: friend.id, cosmeticId }, () => t('gift.sent', { name: friend.username }));
+    if (!result) throw new Error('gift failed');
   }
 
-  function renderCatalogPage(title: string, eyebrow: string, description: string, items = pageItems, ownedMode = false) {
-    const categories = ['Toutes', ...Array.from(new Set(data.cosmetics.map(categoryOf))).sort((a, b) => a.localeCompare(b, 'fr'))];
+  function setLobbyMusic(cosmeticId: string) {
+    const active = settings.lobbyMusic === cosmeticId && settings.musicEnabled;
+    updateSettings({ lobbyMusic: cosmeticId, musicEnabled: !active });
+    notify(active ? t('music.disabled') : t('music.enabled'));
+  }
+
+  function renderCosmeticGrid(items: Cosmetic[], showOwnership: boolean) {
+    if (!items.length) return <div className="empty-state"><span>✦</span><h3>{loading ? t('catalog.loading') : t('catalog.empty')}</h3><p>{loading ? t('catalog.loadingText') : activePage === 'wishlist' ? t('wishlist.emptyText') : t('catalog.emptyText')}</p></div>;
+    return <div className={viewMode === 'grid' ? 'card-grid' : 'card-list'}>{items.map((cosmetic, index) => {
+      const owned = player.collection[cosmetic.id];
+      return <CosmeticCard key={cosmetic.id} cosmetic={cosmetic} count={owned?.count} owned={showOwnership ? Boolean(owned) : undefined} wished={Boolean(player.wishlist[cosmetic.id])} favorite={owned?.favorite} index={index} onClick={() => setSelectedCosmetic(cosmetic)} />;
+    })}</div>;
+  }
+
+  function renderCatalogPage(title: string, eyebrow: string, description: string, showOwnership: boolean) {
+    const categories = BOOSTERS.map((booster) => booster.id).filter((key) => categoryStats.has(key));
     return <>
-      <PageHeading eyebrow={eyebrow} title={title} description={description} action={<div className="view-toggle"><button className={viewMode === 'grid' ? 'active' : ''} onClick={() => setViewMode('grid')}>▦</button><button className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')}>☷</button></div>} />
+      <PageHeading eyebrow={eyebrow} title={title} description={description} action={<div className="view-toggle"><button className={viewMode === 'grid' ? 'active' : ''} onClick={() => setViewMode('grid')} aria-label={t('catalog.grid')}>▦</button><button className={viewMode === 'list' ? 'active' : ''} onClick={() => setViewMode('list')} aria-label={t('catalog.list')}>☷</button></div>} />
       <div className="filter-bar">
-        <label className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher un cosmétique…" /></label>
-        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value)}>{categories.map((category) => <option key={category}>{category}</option>)}</select>
-        <select value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value)}><option>Toutes</option>{RARITIES.map((rarity) => <option key={rarity}>{RARITY_META[rarity].label}</option>)}</select>
-        <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="name">Nom A → Z</option><option value="rarity">Rareté</option><option value="newest">Nouveautés</option></select>
+        <label className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('catalog.search')} /></label>
+        <select value={categoryFilter} onChange={(event) => setCategoryFilter(event.target.value as CategoryKey | 'all')} aria-label={t('catalog.category')}><option value="all">{t('catalog.allCategories')}</option>{categories.map((category) => <option key={category} value={category}>{t(`cat.${category}`)}</option>)}</select>
+        <select value={rarityFilter} onChange={(event) => setRarityFilter(event.target.value as TcgRarity | 'all')} aria-label={t('catalog.rarity')}><option value="all">{t('catalog.allRarities')}</option>{RARITIES.map((rarity) => <option key={rarity} value={rarity}>{t(`rarity.${rarity}`)}</option>)}</select>
+        {activePage === 'catalogue' && <select value={ownershipFilter} onChange={(event) => setOwnershipFilter(event.target.value as 'all' | 'owned' | 'missing')} aria-label={t('catalog.ownership')}><option value="all">{t('catalog.ownedAll')}</option><option value="owned">{t('catalog.ownedOnly')}</option><option value="missing">{t('catalog.missingOnly')}</option></select>}
+        <select value={sortBy} onChange={(event) => setSortBy(event.target.value)} aria-label={t('catalog.sort')}><option value="name">{t('catalog.sortName')}</option><option value="rarity">{t('catalog.sortRarity')}</option><option value="newest">{t('catalog.sortNewest')}</option>{activePage === 'collection' && <option value="count">{t('catalog.sortCount')}</option>}</select>
       </div>
-      <div className="results-line"><span>{formatNumber(catalogFiltered.length)} résultat{catalogFiltered.length > 1 ? 's' : ''}</span><span>{data.cosmetics.length ? `${formatNumber(ownedUnique)} / ${formatNumber(data.cosmetics.length)} uniques possédés` : 'Catalogue non chargé'}</span></div>
-      {renderCosmeticGrid(items, ownedMode)}
-      {catalogFiltered.length > pageSize && <div className="pagination"><button disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>← Précédent</button><span>Page {page} / {totalPages}</span><button disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Suivant →</button></div>}
+      <div className="results-line"><span>{t('catalog.results', { count: catalogFiltered.length })}</span><span>{data.cosmetics.length ? t('catalog.ownedProgress', { owned: ownedUnique, total: data.cosmetics.length }) : t('catalog.notLoaded')}</span></div>
+      {renderCosmeticGrid(pageItems, showOwnership)}
+      {catalogFiltered.length > pageSize && <div className="pagination"><button disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>← {t('catalog.prev')}</button><span>{t('catalog.page', { page, total: totalPages })}</span><button disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>{t('catalog.next')} →</button></div>}
     </>;
   }
 
-  const shopObject = (data.shop && typeof data.shop === 'object' ? data.shop : {}) as Record<string, unknown>;
-  const shopEntries = getNestedArrays(shopObject).filter((entry) => entry && typeof entry === 'object').slice(0, 60);
+  const shopEntries = getNestedArrays(data.shop && typeof data.shop === 'object' ? data.shop : {}).filter((entry) => entry && typeof entry === 'object').slice(0, 60);
   const newsItems = getNestedArrays(data.news).filter((entry) => entry && typeof entry === 'object').slice(0, 30);
   const playlistItems = getNestedArrays(data.playlists).filter((entry) => entry && typeof entry === 'object').slice(0, 50);
   const bannerItems = getNestedArrays(data.banners).filter((entry) => entry && typeof entry === 'object').slice(0, 80);
@@ -225,141 +314,181 @@ export default function App() {
   const mapImages = (mapObj.images && typeof mapObj.images === 'object' ? mapObj.images : {}) as Record<string, unknown>;
   const mapImage = String(mapImages.pois || mapImages.blank || mapImages.map || mapObj.image || '');
 
-  function HomePage() {
-    const recent = [...data.newCosmetics].slice(0, 6);
+  function renderDailyQuestPreview() {
+    const quests = player.quests.daily.map((id) => DAILY_QUESTS.find((quest) => quest.id === id)).filter((quest) => quest !== undefined);
+    const claimed = new Set(player.quests.claimed);
+    return <div className="mini-quests">{quests.map((quest) => {
+      const value = questProgress(quest, player.quests.metrics);
+      const done = claimed.has(claimKey(quest, today));
+      return <div key={quest.id} className={`mini-quest ${done ? 'done' : isQuestComplete(quest, player.quests.metrics) ? 'ready' : ''}`}>
+        <span>{done ? '✓' : `${value}/${quest.target}`}</span><strong>{t(`quest.${quest.id}` as MessageKey, { target: quest.target })}</strong><Currency kind="coins" value={quest.reward.coins} signed />
+      </div>;
+    })}</div>;
+  }
+
+  function renderHomePage() {
+    const recent = data.newCosmetics.slice(0, 6);
     const latestPulls = player.history.slice(0, 4);
+    const nextReward = streakReward(player.profile.streak + 1);
     return <>
       <section className="hero-banner">
-        <div className="hero-copy"><span className="eyebrow"><i /> TON UNIVERS FORTNITE, TA COLLECTION</span><h1>COLLECTE.<br /><em>COMPLÈTE.</em><br />DOMINE.</h1><p>Chaque drop peut cacher une pépite. Ouvre des boosters, découvre des cosmétiques et construis une collection qui te ressemble.</p><div className="hero-actions"><button className="button button-primary" onClick={() => setActivePage('boosters')}>Ouvrir des boosters <span>↗</span></button><button className="button button-ghost" onClick={() => setActivePage('catalogue')}>Explorer le catalogue</button></div></div>
+        <div className="hero-copy"><span className="eyebrow"><i /> {t('home.eyebrow')}</span><h1>{t('home.title1')}<br /><em>{t('home.title2')}</em><br />{t('home.title3')}</h1><p>{t('home.text')}</p><div className="hero-actions"><button className="button button-primary" onClick={() => navigate('boosters')}>{t('home.openBoosters')} <span>↗</span></button><button className="button button-ghost" onClick={() => navigate('catalogue')}>{t('home.explore')}</button></div></div>
         <div className="hero-art"><div className="hero-ring ring-one" /><div className="hero-ring ring-two" /><div className="hero-orbit orbit-a">DROP 001</div><div className="hero-orbit orbit-b">FORTNITE COLLECTION</div><div className="hero-card hero-card-back">✦</div><div className="hero-card hero-card-front"><div className="hero-card-glow" /><span>DROPZONE / 001</span><div className="hero-card-symbol">✧</div><strong>YOUR NEXT<br />GREAT DROP</strong><small>LIMITED COLLECTION</small></div><div className="hero-spark spark-one">✦</div><div className="hero-spark spark-two">✧</div></div>
-        <div className="hero-bottom"><span><b>01</b> COLLECTIONNE SANS LIMITE</span><span><b>02</b> DÉCOUVRE TON PROCHAIN FAVORI</span><span><b>03</b> COMPLÈTE LE SET</span></div>
+        <div className="hero-bottom"><span><b>01</b> {t('home.step1')}</span><span><b>02</b> {t('home.step2')}</span><span><b>03</b> {t('home.step3')}</span></div>
       </section>
       <div className="stat-grid">
-        <StatCard label="Cartes possédées" value={formatNumber(allOwned(player))} icon="▤" detail={`${formatNumber(ownedUnique)} références uniques`} />
-        <StatCard label="Progression" value={`${progress.toFixed(1).replace('.', ',')}%`} icon="◉" detail={`${formatNumber(data.cosmetics.length - ownedUnique > 0 ? data.cosmetics.length - ownedUnique : 0)} à découvrir`} />
-        <StatCard label="Boosters ouverts" value={formatNumber(player.profile.boostersOpened)} icon="▣" detail="Depuis le début" />
-        <StatCard label="Ton portefeuille" value={formatNumber(player.profile.coins)} icon="◈" detail="Coins disponibles" accent />
+        <StatCard label={t('stats.owned')} value={formatNumber(allOwned(player))} icon="▤" detail={t('stats.ownedDetail', { count: ownedUnique })} />
+        <StatCard label={t('stats.progress')} value={`${progress.toFixed(1)} %`} icon="◉" detail={t('stats.progressDetail', { count: Math.max(0, data.cosmetics.length - ownedUnique) })} />
+        <StatCard label={t('currency.coins')} value={formatNumber(player.profile.coins)} icon="◆" detail={t('stats.coinsDetail')} accent />
+        <StatCard label={t('currency.crowns')} value={formatNumber(player.profile.crowns)} icon="♛" detail={t('stats.crownsDetail')} />
       </div>
-      <div className="section-heading"><div><span className="eyebrow">ÇA VIENT DE TOMBER</span><h2>Les nouveautés</h2></div><button className="text-link" onClick={() => setActivePage('new')}>Tout voir <span>→</span></button></div>
-      {recent.length ? <div className="card-grid card-grid-six">{recent.map((item, index) => <CosmeticCard key={item.id} cosmetic={item} owned={Boolean(player.collection[item.id])} index={index} onClick={() => setSelectedCosmetic(item)} />)}</div> : <div className="notice-panel"><span>✦</span><div><strong>{loading ? 'Récupération des nouveautés…' : 'Les nouveautés ne sont pas disponibles'}</strong><p>Le contenu sera affiché dès que l’API Fortnite répondra.</p></div></div>}
-      <div className="home-lower-grid"><section className="panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">TON PARCOURS</span><h3>Collection globale</h3></div><span className="panel-icon">↗</span></div><div className="progress-big"><strong>{progress.toFixed(1).replace('.', ',')}<small>%</small></strong><span>{formatNumber(ownedUnique)} / {formatNumber(data.cosmetics.length)} objets uniques</span></div><div className="progress-track"><i style={{ width: `${progress}%` }} /></div><div className="progress-foot"><span>Continue à ouvrir des boosters</span><button className="text-link" onClick={() => setActivePage('collection')}>Voir ma collection →</button></div></section>
-      <section className="panel daily-panel"><div className="daily-orb">✦</div><div className="daily-content"><span className="eyebrow">RÉCOMPENSE GRATUITE</span><h3>Le drop du jour</h3><p>Récupère tes coins quotidiens pour ouvrir de nouveaux boosters.</p><button className="button button-primary button-small" disabled={player.profile.lastDailyReward === dateKey()} onClick={claimDailyReward}>{player.profile.lastDailyReward === dateKey() ? 'Déjà récupérée' : 'Récupérer +150 ◈'}</button></div></section></div>
-      <div className="section-heading"><div><span className="eyebrow">TES DERNIERS TIRAGES</span><h2>Journal des drops</h2></div><button className="text-link" onClick={() => setActivePage('profile')}>Voir le profil →</button></div>
-      {latestPulls.length ? <div className="history-strip">{latestPulls.map((record) => <div className="history-row" key={record.id}><span className="history-icon">▣</span><div><strong>{BOOSTERS.find((booster) => booster.id === record.boosterId)?.name || 'Booster'}</strong><small>{new Date(record.openedAt).toLocaleString('fr-FR')} · {record.cards.length} cartes</small></div><span className="history-count">+{record.cards.length}</span></div>)}</div> : <div className="notice-panel"><span>▣</span><div><strong>Ton premier drop t’attend</strong><p>Les cartes obtenues apparaîtront ici.</p></div><button className="text-link" onClick={() => setActivePage('boosters')}>Ouvrir un booster →</button></div>}
+      <div className="home-lower-grid">
+        <section className="panel daily-panel"><div className="daily-orb">🔥</div><div className="daily-content"><span className="eyebrow">{t('streak.eyebrow')}</span><h3>{t('streak.title', { count: player.profile.streak })}</h3><p>{checkedInToday ? t('streak.comeBack') : t('streak.next', { coins: nextReward.coins })}</p><div className="hero-actions"><button className="button button-primary button-small" disabled={checkedInToday} onClick={() => void claimDailyReward()}>{checkedInToday ? t('streak.done') : t('streak.claim')}</button><button className="text-link" onClick={() => navigate('quests')}>{t('home.allQuests')} →</button></div></div></section>
+        <section className="panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">{t('quests.dailyEyebrow')}</span><h3>{t('quests.daily')}</h3></div><span className="panel-icon">✓</span></div>{renderDailyQuestPreview()}<div className="progress-foot"><span>{t('home.questsHint')}</span><button className="text-link" onClick={() => navigate('quests')}>{t('home.seeQuests')} →</button></div></section>
+      </div>
+      <div className="section-heading"><div><span className="eyebrow">{t('home.newEyebrow')}</span><h2>{t('home.newTitle')}</h2></div><button className="text-link" onClick={() => navigate('new')}>{t('common.seeAll')} <span>→</span></button></div>
+      {recent.length ? <div className="card-grid card-grid-six">{recent.map((item, index) => <CosmeticCard key={item.id} cosmetic={item} owned={Boolean(player.collection[item.id])} wished={Boolean(player.wishlist[item.id])} index={index} onClick={() => setSelectedCosmetic(item)} />)}</div> : <EmptyNotice icon="✦" title={loading ? t('home.newLoading') : t('home.newUnavailable')} text={t('home.newUnavailableText')} />}
+      <div className="section-heading"><div><span className="eyebrow">{t('home.journalEyebrow')}</span><h2>{t('home.journal')}</h2></div><button className="text-link" onClick={() => navigate('profile')}>{t('home.seeProfile')} →</button></div>
+      {latestPulls.length ? <div className="history-strip">{latestPulls.map((record) => <div className="history-row" key={record.id}><span className="history-icon">{findBooster(record.boosterId)?.icon ?? '▣'}</span><div><strong>{t('booster.name', { category: t(`cat.${(findBooster(record.boosterId)?.id ?? 'other')}`) })}</strong><small>{formatDate(record.openedAt, true)} · {t('booster.cardsCount', { count: record.cards.length })}</small></div><span className="history-count">+{record.cards.length}</span></div>)}</div> : <EmptyNotice icon="▣" title={t('home.firstDrop')} text={t('home.firstDropText')} action={<button className="text-link" onClick={() => navigate('boosters')}>{t('home.openBooster')} →</button>} />}
     </>;
   }
 
-  function BoostersPage() {
+  function renderBoostersPage() {
+    const stats = categoryStats.get(selectedBooster.id) ?? { total: 0, owned: 0 };
     return <>
-      <PageHeading eyebrow="LE MOMENT DE VÉRITÉ" title="Les boosters" description="Choisis ton drop. Chaque ouverture est une nouvelle chance d’ajouter une carte exceptionnelle à ta collection." action={<div className="coin-pill">◈ {formatNumber(player.profile.coins)} <small>COINS</small></div>} />
-      <div className="booster-grid">{BOOSTERS.map((booster) => <button className={`booster-card ${selectedBooster.id === booster.id ? 'selected' : ''}`} style={{ '--booster-accent': booster.accent } as CSSProperties} key={booster.id} onClick={() => setSelectedBooster(booster)}><span className="booster-tag">{booster.tag}</span><div className="booster-visual"><div className="booster-backdrop" /><span className="booster-glyph">{booster.icon}</span><span className="booster-orbit orbit-left" /><span className="booster-orbit orbit-right" /></div><div className="booster-card-info"><small>{booster.subtitle}</small><strong>{booster.name}</strong><span>{booster.cards} cartes garanties</span><b>◈ {formatNumber(booster.price)}</b></div></button>)}</div>
-      <section className="booster-detail panel"><div className="booster-detail-art" style={{ '--booster-accent': selectedBooster.accent } as CSSProperties}><span>{selectedBooster.icon}</span><small>{selectedBooster.name}</small></div><div className="booster-detail-copy"><span className="eyebrow">DROP SÉLECTIONNÉ</span><h2>{selectedBooster.name}</h2><p>{selectedBooster.description}</p><div className="booster-facts"><div><strong>{selectedBooster.cards}</strong><small>CARTES / DROP</small></div><div><strong>◈ {formatNumber(selectedBooster.price)}</strong><small>PRIX</small></div><div><strong>{selectedBooster.categories ? 'CIBLÉ' : 'GLOBAL'}</strong><small>CATÉGORIE</small></div></div><button className="button button-primary" disabled={isOpening || !data.cosmetics.length} onClick={() => openBooster(selectedBooster)}>{isOpening ? 'Ouverture en cours…' : `Ouvrir le booster · ${formatNumber(selectedBooster.price)} ◈`}</button></div></section>
-      <section className="panel odds-panel"><div><span className="eyebrow">LES PROBABILITÉS</span><h3>Répartition des raretés</h3><p>Probabilités configurées pour le booster sélectionné. La rareté TCG reste indépendante de la rareté officielle Fortnite.</p></div><div className="odds-bars">{RARITIES.slice().reverse().map((rarity) => { const odds = BOOSTER_ODDS[selectedBooster.oddsKey]?.[rarity] || 0; return <div className="odds-row" key={rarity}><span style={{ color: RARITY_META[rarity].color }}>{RARITY_META[rarity].label}</span><div className="odds-track"><i style={{ width: `${Math.max(odds, 0.6)}%`, background: RARITY_META[rarity].color }} /></div><strong>{odds.toLocaleString('fr-FR')}%</strong></div>; })}</div></section>
+      <PageHeading eyebrow={t('boosters.eyebrow')} title={t('boosters.title')} description={t('boosters.description')} action={<div className="coin-pill"><Currency kind="coins" value={player.profile.coins} /></div>} />
+      <div className="booster-grid">{BOOSTERS.map((booster) => {
+        const entry = categoryStats.get(booster.id);
+        return <button className={`booster-card ${selectedBooster.id === booster.id ? 'selected' : ''}`} style={{ '--booster-accent': booster.accent } as CSSProperties} key={booster.id} onClick={() => setSelectedBoosterId(booster.id)}>
+          <span className="booster-tag">{entry ? `${formatNumber(entry.owned)} / ${formatNumber(entry.total)}` : '—'}</span>
+          <div className="booster-visual"><div className="booster-backdrop" /><span className="booster-glyph">{booster.icon}</span><span className="booster-orbit orbit-left" /><span className="booster-orbit orbit-right" /></div>
+          <div className="booster-card-info"><small>{t('booster.subtitle')}</small><strong>{t(`cat.${booster.id}`)}</strong><span>{t('booster.cardsCount', { count: booster.cards })}</span><b>◆ {formatNumber(booster.price)}</b></div>
+        </button>;
+      })}</div>
+      <section className="booster-detail panel"><div className="booster-detail-art" style={{ '--booster-accent': selectedBooster.accent } as CSSProperties}><span>{selectedBooster.icon}</span><small>{t(`cat.${selectedBooster.id}`)}</small></div><div className="booster-detail-copy"><span className="eyebrow">{t('boosters.selected')}</span><h2>{t('booster.name', { category: t(`cat.${selectedBooster.id}`) })}</h2><p>{t('booster.description', { category: t(`cat.${selectedBooster.id}`).toLowerCase(), count: stats.total })}</p><div className="booster-facts"><div><strong>{selectedBooster.cards}</strong><small>{t('boosters.factCards')}</small></div><div><strong>◆ {formatNumber(selectedBooster.price)}</strong><small>{t('boosters.factPrice')}</small></div><div><strong>{formatNumber(stats.owned)} / {formatNumber(stats.total)}</strong><small>{t('boosters.factOwned')}</small></div></div><button className="button button-primary" disabled={isOpening || !data.cosmetics.length} onClick={() => void openBooster(selectedBooster.id)}>{isOpening ? t('boosters.opening') : t('boosters.open', { price: formatNumber(selectedBooster.price) })}</button></div></section>
+      <section className="panel odds-panel"><div><span className="eyebrow">{t('boosters.oddsEyebrow')}</span><h3>{t('boosters.oddsTitle')}</h3><p>{t('boosters.oddsText')}</p></div><div className="odds-bars">{RARITIES.slice().reverse().map((rarity) => { const odds = BOOSTER_ODDS[rarity] || 0; return <div className="odds-row" key={rarity}><span style={{ color: RARITY_META[rarity].color }}>{t(`rarity.${rarity}`)}</span><div className="odds-track"><i style={{ width: `${Math.max(odds, 0.6)}%`, background: RARITY_META[rarity].color }} /></div><strong>{odds.toLocaleString(lang)} %</strong></div>; })}</div></section>
     </>;
   }
 
-  function ShopPage() {
+  function renderShopPage() {
     const entries = showAllShop ? shopEntries : shopEntries.slice(0, 18);
-    return <><PageHeading eyebrow="LA ROTATION DU JOUR" title="Boutique Fortnite" description="Retrouve les objets de la boutique actuelle. Consultation uniquement : aucun achat Fortnite n’est effectué ici." action={<button className="button button-ghost button-small" onClick={() => void refresh(true)}>{refreshing ? 'Actualisation…' : '↻ Actualiser'}</button>} />
-      {data.shop ? <><div className="shop-banner"><span className="eyebrow">ITEM SHOP · DONNÉES EN DIRECT</span><h2>La boutique<br /><em>du moment.</em></h2><p>Les sections et les objets sont récupérés depuis Fortnite-API.</p><span className="shop-date">MISE À JOUR : {data.lastRefresh ? new Date(data.lastRefresh).toLocaleString('fr-FR') : '—'}</span></div><div className="shop-grid">{entries.map((entry, index) => { const title = objectLabel(entry) || `Objet ${index + 1}`; const image = objectImage(entry); const obj = entry as Record<string, unknown>; const price = obj.finalPrice ?? obj.price ?? obj.regularPrice; return <div className="shop-item" key={`${title}-${index}`}><div className="shop-item-image">{image ? <img src={image} alt={title} loading="lazy" /> : <span>✦</span>}</div><strong>{title}</strong><small>{String(obj.sectionId || obj.section || 'BOUTIQUE')}</small>{price !== undefined && <b>◈ {String(price)}</b>}</div>; })}</div>{shopEntries.length > 18 && <button className="button button-ghost centered-button" onClick={() => setShowAllShop(!showAllShop)}>{showAllShop ? 'Réduire' : 'Afficher plus'}</button>}</> : <ApiEmpty endpoint="shop" states={endpointStates} />}
+    return <><PageHeading eyebrow={t('shop.eyebrow')} title={t('shop.title')} description={t('shop.description')} />
+      {data.shop ? <><div className="shop-banner"><span className="eyebrow">{t('shop.bannerEyebrow')}</span><h2>{t('shop.banner1')}<br /><em>{t('shop.banner2')}</em></h2><p>{t('shop.bannerText')}</p><span className="shop-date">{t('shop.updated', { date: data.lastRefresh ? formatDate(data.lastRefresh, true) : '—' })}</span></div><div className="shop-grid">{entries.map((entry, index) => { const title = objectLabel(entry) || `#${index + 1}`; const image = objectImage(entry); const obj = entry as Record<string, unknown>; const price = obj.finalPrice ?? obj.price ?? obj.regularPrice; return <div className="shop-item" key={`${title}-${index}`}><div className="shop-item-image">{image ? <img src={image} alt={title} loading="lazy" /> : <span>✦</span>}</div><strong>{title}</strong><small>{String(obj.sectionId || obj.section || t('shop.section'))}</small>{price !== undefined && <b>V {String(price)}</b>}</div>; })}</div>{shopEntries.length > 18 && <button className="button button-ghost centered-button" onClick={() => setShowAllShop(!showAllShop)}>{showAllShop ? t('common.showLess') : t('common.showMore')}</button>}</> : <ApiEmpty endpoint="shop" states={endpointStates} />}
     </>;
   }
 
-  function NewsPage() {
-    return <><PageHeading eyebrow="TRANSMISSIONS DE L’ÎLE" title="Actualités" description="Les dernières actualités Fortnite, directement depuis l’API." action={<button className="button button-ghost button-small" onClick={() => void refresh(true)}>↻ Actualiser</button>} />{newsItems.length ? <div className="news-grid">{newsItems.map((item, index) => { const title = objectLabel(item) || `Actualité ${index + 1}`; const image = objectImage(item); const obj = item as Record<string, unknown>; return <article className="news-card" key={`${title}-${index}`}><div className="news-image">{image ? <img src={image} alt="" loading="lazy" /> : <span>◉</span>}</div><div className="news-copy"><span className="eyebrow">{String(obj.tabTitle || obj.mode || 'FORTNITE')}</span><h3>{title}</h3><p>{String(obj.body || obj.description || obj.adspace || 'Actualité publiée par Fortnite.')}</p></div></article>; })}</div> : <ApiEmpty endpoint="news" states={endpointStates} />}</>;
+  function renderNewsPage() {
+    return <><PageHeading eyebrow={t('news.eyebrow')} title={t('news.title')} description={t('news.description')} />{newsItems.length ? <div className="news-grid">{newsItems.map((item, index) => { const title = objectLabel(item) || `#${index + 1}`; const image = objectImage(item); const obj = item as Record<string, unknown>; return <article className="news-card" key={`${title}-${index}`}><div className="news-image">{image ? <img src={image} alt="" loading="lazy" /> : <span>◉</span>}</div><div className="news-copy"><span className="eyebrow">{String(obj.tabTitle || obj.mode || 'FORTNITE')}</span><h3>{title}</h3><p>{String(obj.body || obj.description || obj.adspace || '')}</p></div></article>; })}</div> : <ApiEmpty endpoint="news" states={endpointStates} />}</>;
   }
 
-  function MapPage() {
+  function renderMapPage() {
     const locations = Array.isArray(mapObj.pois) ? mapObj.pois as Array<Record<string, unknown>> : [];
-    return <><PageHeading eyebrow="EXPLORE L’ÎLE" title="Carte Fortnite" description="La carte actuelle et les points d’intérêt transmis par Fortnite-API." action={<button className="button button-ghost button-small" onClick={() => void refresh(true)}>↻ Actualiser</button>} />{mapImage ? <div className="map-frame"><img src={mapImage} alt="Carte actuelle de Fortnite" /></div> : <ApiEmpty endpoint="map" states={endpointStates} />}<div className="section-heading"><div><span className="eyebrow">POINTS D’INTÉRÊT</span><h2>{locations.length || '—'} lieux disponibles</h2></div></div>{locations.length ? <div className="poi-grid">{locations.map((poi, index) => <div className="poi-card" key={String(poi.id || poi.name || index)}><span>⌖</span><strong>{String(poi.name || poi.id || `Lieu ${index + 1}`)}</strong></div>)}</div> : <div className="notice-panel"><span>⌖</span><div><strong>Les lieux ne sont pas disponibles</strong><p>Le endpoint peut ne pas fournir la liste des points d’intérêt dans cette réponse.</p></div></div>}</>;
+    return <><PageHeading eyebrow={t('map.eyebrow')} title={t('map.title')} description={t('map.description')} />{mapImage ? <div className="map-frame"><img src={mapImage} alt={t('map.title')} /></div> : <ApiEmpty endpoint="map" states={endpointStates} />}<div className="section-heading"><div><span className="eyebrow">{t('map.poisEyebrow')}</span><h2>{t('map.pois', { count: locations.length })}</h2></div></div>{locations.length ? <div className="poi-grid">{locations.map((poi, index) => <div className="poi-card" key={String(poi.id || poi.name || index)}><span>⌖</span><strong>{String(poi.name || poi.id || `#${index + 1}`)}</strong></div>)}</div> : <EmptyNotice icon="⌖" title={t('map.noPois')} text={t('map.noPoisText')} />}</>;
   }
 
-  function ModesPage() {
-    return <><PageHeading eyebrow="CHOISIS TON MODE" title="Modes de jeu" description="Les playlists actuellement exposées par Fortnite-API." />{playlistItems.length ? <div className="mode-grid">{playlistItems.map((item, index) => { const title = objectLabel(item) || `Mode ${index + 1}`; const image = objectImage(item); const obj = item as Record<string, unknown>; return <div className="mode-card" key={`${title}-${index}`}><div className="mode-art">{image ? <img src={image} alt="" loading="lazy" /> : <span>◫</span>}</div><div><strong>{title}</strong><small>{String(obj.description || obj.subName || 'Mode Fortnite')}</small></div></div>; })}</div> : <ApiEmpty endpoint="playlists" states={endpointStates} />}<div className="section-heading"><div><span className="eyebrow">RESSOURCES DU JEU</span><h2>Bannières de profil</h2></div><span className="muted-count">{bannerItems.length} disponibles</span></div>{bannerItems.length ? <div className="banner-grid">{bannerItems.slice(0, 48).map((item, index) => { const image = objectImage(item); const title = objectLabel(item) || `Bannière ${index + 1}`; return <div className="banner-tile" key={`${title}-${index}`}>{image ? <img src={image} alt={title} loading="lazy" /> : <span>✦</span>}<small>{title}</small></div>; })}</div> : <div className="notice-panel"><span>✦</span><div><strong>Bannières indisponibles</strong><p>Le endpoint n’a pas retourné de liste exploitable.</p></div></div>}</>;
+  function renderModesPage() {
+    return <><PageHeading eyebrow={t('modes.eyebrow')} title={t('modes.title')} description={t('modes.description')} />{playlistItems.length ? <div className="mode-grid">{playlistItems.map((item, index) => { const title = objectLabel(item) || `#${index + 1}`; const image = objectImage(item); const obj = item as Record<string, unknown>; return <div className="mode-card" key={`${title}-${index}`}><div className="mode-art">{image ? <img src={image} alt="" loading="lazy" /> : <span>◫</span>}</div><div><strong>{title}</strong><small>{String(obj.description || obj.subName || '')}</small></div></div>; })}</div> : <ApiEmpty endpoint="playlists" states={endpointStates} />}<div className="section-heading"><div><span className="eyebrow">{t('modes.bannersEyebrow')}</span><h2>{t('modes.banners')}</h2></div><span className="muted-count">{t('modes.bannersCount', { count: bannerItems.length })}</span></div>{bannerItems.length ? <div className="banner-grid">{bannerItems.slice(0, 48).map((item, index) => { const image = objectImage(item); const title = objectLabel(item) || `#${index + 1}`; return <div className="banner-tile" key={`${title}-${index}`}>{image ? <img src={image} alt={title} loading="lazy" /> : <span>✦</span>}<small>{title}</small></div>; })}</div> : <EmptyNotice icon="✦" title={t('modes.noBanners')} text={t('api.unavailableDetail')} />}</>;
   }
 
-  function ProfilePage() {
+  function renderProfilePage() {
     const topPulls = player.history.flatMap((record) => record.cards).sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)).slice(0, 5);
-    return <><PageHeading eyebrow="TON IDENTITÉ DE COLLECTIONNEUR" title="Mon profil" description="Tes statistiques, ton historique et les cartes dont tu peux être fier." />
-      <section className="profile-hero panel"><div className="profile-avatar">{player.profile.avatar ? <img src={player.profile.avatar} alt="Avatar" /> : (player.profile.name.trim()[0] || 'J').toUpperCase()}</div><div className="profile-main"><span className="eyebrow">COLLECTIONNEUR DEPUIS {new Date(player.profile.createdAt).toLocaleDateString('fr-FR')}</span><input className="profile-name-input" value={player.profile.name} maxLength={24} onChange={(event) => updatePlayer((current) => ({ ...current, profile: { ...current.profile, name: event.target.value } }))} onBlur={() => void saveProfile()} /><span className="profile-sub">Membre DROPZONE · Niveau collectionneur</span><input className="avatar-url-input" aria-label="URL de l’avatar" value={player.profile.avatar} placeholder="URL d’avatar (facultatif)" onChange={(event) => updatePlayer((current) => ({ ...current, profile: { ...current.profile, avatar: event.target.value } }))} onBlur={() => void saveProfile()} /></div><div className="profile-wallet"><small>PORTEFEUILLE</small><strong>◈ {formatNumber(player.profile.coins)}</strong></div></section>
-      <div className="stat-grid profile-stats"><StatCard label="Cartes au total" value={formatNumber(allOwned(player))} icon="▤" detail="Doublons inclus" /><StatCard label="Cartes uniques" value={formatNumber(ownedUnique)} icon="✦" detail="Références distinctes" /><StatCard label="Doublons" value={formatNumber(allOwned(player) - ownedUnique)} icon="⧉" detail="Cartes en double" /><StatCard label="Boosters ouverts" value={formatNumber(player.profile.boostersOpened)} icon="▣" detail="Tous types confondus" /></div>
-      <div className="profile-columns"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">TES PLUS BELLES TROUVAILLES</span><h3>Cartes remarquables</h3></div></div>{topPulls.length ? topPulls.map((card, index) => { const cosmetic = cosmeticsById.get(card.cosmeticId); return <div className="top-pull" key={`${card.cosmeticId}-${index}`}><span className="top-pull-rank">0{index + 1}</span>{cosmetic && <img src={imageOf(cosmetic)} alt="" />}<div><strong>{cosmetic?.name || card.cosmeticId}</strong><small>{RARITY_META[card.rarity].label}</small></div><b style={{ color: RARITY_META[card.rarity].color }}>✦</b></div>; }) : <p className="muted-copy">Tes tirages apparaîtront ici.</p>}</section><section className="panel"><div className="panel-heading"><div><span className="eyebrow">ACTIVITÉ</span><h3>Derniers boosters</h3></div></div>{player.history.length ? player.history.slice(0, 6).map((record) => <div className="history-row" key={record.id}><span className="history-icon">▣</span><div><strong>{BOOSTERS.find((booster) => booster.id === record.boosterId)?.name || 'Booster'}</strong><small>{new Date(record.openedAt).toLocaleString('fr-FR')}</small></div><span className="history-count">{record.cards.length} cartes</span></div>) : <p className="muted-copy">Aucun booster ouvert pour le moment.</p>}</section></div>
+    const achievements = player.quests.claimed.filter((key) => key.startsWith('a_')).length;
+    return <><PageHeading eyebrow={t('profile.eyebrow')} title={t('profile.title')} description={t('profile.description')} action={<button className="button button-ghost button-small" onClick={() => openUser(player.profile.id)}>{t('profile.publicView')}</button>} />
+      <section className="profile-hero panel"><Avatar name={player.profile.username} src={player.profile.avatar} size="lg" /><div className="profile-main"><span className="eyebrow">{t('profile.since', { date: formatDate(player.profile.createdAt) })}</span><h2 className="profile-title">{player.profile.username}</h2><span className="profile-sub uuid">UUID · {player.profile.id}</span><button className="text-link" onClick={() => navigate('settings')}>{t('profile.edit')} →</button></div><div className="profile-wallet"><small>{t('profile.wallet')}</small><strong><Currency kind="coins" value={player.profile.coins} /></strong><strong><Currency kind="crowns" value={player.profile.crowns} /></strong></div></section>
+      <div className="stat-grid profile-stats"><StatCard label={t('stats.total')} value={formatNumber(allOwned(player))} icon="▤" detail={t('stats.totalDetail')} /><StatCard label={t('stats.unique')} value={formatNumber(ownedUnique)} icon="✦" detail={t('stats.uniqueDetail')} /><StatCard label={t('stats.streak')} value={`🔥 ${formatNumber(player.profile.streak)}`} icon="◉" detail={t('stats.bestStreak', { count: player.profile.bestStreak })} /><StatCard label={t('stats.boosters')} value={formatNumber(player.profile.boostersOpened)} icon="▣" detail={t('stats.achievementsCount', { count: achievements })} /></div>
+      <div className="profile-columns"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">{t('profile.topEyebrow')}</span><h3>{t('profile.top')}</h3></div></div>{topPulls.length ? topPulls.map((card, index) => { const cosmetic = cosmeticsById.get(card.cosmeticId); return <button type="button" className="top-pull" key={`${card.cosmeticId}-${index}`} onClick={() => cosmetic && setSelectedCosmetic(cosmetic)}><span className="top-pull-rank">0{index + 1}</span>{cosmetic && <img src={imageOf(cosmetic)} alt="" />}<div><strong>{cosmetic?.name || card.cosmeticId}</strong><small>{t(`rarity.${card.rarity}`)}</small></div><b style={{ color: RARITY_META[card.rarity].color }}>✦</b></button>; }) : <p className="muted-copy">{t('profile.topEmpty')}</p>}</section><section className="panel"><div className="panel-heading"><div><span className="eyebrow">{t('profile.activityEyebrow')}</span><h3>{t('profile.activity')}</h3></div></div>{player.history.length ? player.history.slice(0, 6).map((record) => <div className="history-row" key={record.id}><span className="history-icon">{findBooster(record.boosterId)?.icon ?? '▣'}</span><div><strong>{t('booster.name', { category: t(`cat.${(findBooster(record.boosterId)?.id ?? 'other')}`) })}</strong><small>{formatDate(record.openedAt, true)}</small></div><span className="history-count">{t('booster.cardsCount', { count: record.cards.length })}</span></div>) : <p className="muted-copy">{t('profile.activityEmpty')}</p>}</section></div>
     </>;
   }
 
-  function SettingsPage() {
+  function renderSettingsPage() {
     async function resetAccount() {
-      if (!window.confirm('Supprimer définitivement ta collection et ton historique d’ouvertures ? Ton solde de coins et ton compte seront conservés.')) return;
-      try {
-        const response = await fetch('/api/player/reset', { method: 'POST', credentials: 'include' });
-        const payload = await response.json() as { player?: PlayerState; error?: string };
-        if (!response.ok || !payload.player) throw new Error(payload.error || 'Réinitialisation impossible.');
-        persist({ ...payload.player, settings: player.settings });
-        setLastPull(null);
-        notify('Ta collection et ton historique ont été réinitialisés.');
-      } catch (error) { notify(error instanceof Error ? error.message : 'Erreur de réinitialisation.'); }
+      if (!window.confirm(t('settings.resetConfirm'))) return;
+      const result = await playerAction('/api/player/reset', {}, () => t('settings.resetDone'));
+      if (result) setLastPull(null);
     }
+    const musicTracks = Object.keys(player.collection).map((id) => cosmeticsById.get(id)).filter((item): item is Cosmetic => Boolean(item && item.category === 'music' && item.showcaseVideo));
+    const live = Object.values(endpointStates);
+    const errors = live.filter((state) => state.error).length;
 
-    return <><PageHeading eyebrow="CONFIGURATION" title="Paramètres" description="Gère ton compte, tes préférences et tes sauvegardes." />
-      <div className="settings-layout"><section className="panel settings-panel"><span className="eyebrow">PRÉFÉRENCES</span><h3>Expérience de jeu</h3><SettingToggle label="Effets sonores" description="Préférence conservée pour les prochaines versions." checked={player.settings.sound} onChange={(checked) => updatePlayer((current) => ({ ...current, settings: { ...current.settings, sound: checked } }))} /><SettingToggle label="Réduire les animations" description="Réduit les animations d’ouverture des boosters." checked={player.settings.reduceMotion} onChange={(checked) => updatePlayer((current) => ({ ...current, settings: { ...current.settings, reduceMotion: checked } }))} /></section>
-      <section className="panel settings-panel"><span className="eyebrow">COMPTE</span><h3>Connexion sécurisée</h3><p>Connecté avec <strong>{session?.user?.email || 'ton adresse e-mail'}</strong>. Tes coins, cartes et ouvertures sont synchronisés avec Cloudflare D1.</p><div className="storage-note">Ton mot de passe est géré par Better Auth et n’est jamais stocké dans le navigateur.</div><div className="settings-actions"><button className="button button-ghost" onClick={async () => { await authClient.signOut(); window.location.reload(); }}>Se déconnecter</button></div></section>
-      <section className="panel settings-panel"><span className="eyebrow">SAUVEGARDE</span><h3>Exporter tes données</h3><p>Télécharge une copie JSON de ta collection, de ton portefeuille et de ton historique. La sauvegarde en ligne reste stockée sur ton compte.</p><div className="settings-actions"><button className="button button-primary" onClick={() => exportState(player)}>↓ Exporter mes données</button></div><div className="storage-note">Version des données : {player.schemaVersion} · Sauvegarde principale : Cloudflare D1.</div></section>
-      <section className="panel settings-panel danger-panel"><span className="eyebrow">ZONE DE RÉINITIALISATION</span><h3>Réinitialiser mon espace</h3><p>Supprime les cartes et l’historique de tes ouvertures. Ton compte et ton solde de coins sont conservés.</p><button className="button button-danger" onClick={() => void resetAccount()}>Réinitialiser mes données</button></section>
-      <section className="panel settings-panel"><span className="eyebrow">SOURCES & TRANSPARENCE</span><h3>État des connexions</h3><div className="endpoint-list">{Object.entries(endpointStates).map(([name, state]) => <div className="endpoint-row" key={name}><span className={`status-dot ${state.loading ? 'pending' : state.error ? 'error' : 'ok'}`} /><strong>{name}</strong><small>{state.loading ? 'Chargement' : state.error || 'Connecté'}</small></div>)}</div><button className="button button-ghost button-small" onClick={() => void refresh(true)}>↻ Actualiser les endpoints</button></section></div>
+    return <><PageHeading eyebrow={t('settings.eyebrow')} title={t('settings.title')} description={t('settings.description')} />
+      <div className="settings-layout">
+        <section className="panel settings-panel"><span className="eyebrow">{t('settings.prefsEyebrow')}</span><h3>{t('settings.prefs')}</h3>
+          <div className="setting-row"><div><strong>{t('settings.language')}</strong><small>{t('settings.languageText')}</small></div><Segmented<Language> label={t('settings.language')} value={settings.language} onChange={(language) => updateSettings({ language })} options={[{ value: 'fr', label: 'Français' }, { value: 'en', label: 'English' }]} /></div>
+          <div className="setting-row"><div><strong>{t('settings.theme')}</strong><small>{t('settings.themeText')}</small></div><Segmented<ThemeSetting> label={t('settings.theme')} value={settings.theme} onChange={(theme) => updateSettings({ theme })} options={[{ value: 'auto', label: t('settings.themeAuto') }, { value: 'light', label: t('settings.themeLight') }, { value: 'dark', label: t('settings.themeDark') }]} /></div>
+          <SettingToggle label={t('settings.reduceMotion')} description={t('settings.reduceMotionText')} checked={settings.reduceMotion} onChange={(reduceMotion) => updateSettings({ reduceMotion })} />
+          <SettingToggle label={t('settings.music')} description={musicTracks.length ? t('settings.musicText') : t('settings.musicNone')} checked={settings.musicEnabled && Boolean(settings.lobbyMusic)} onChange={(musicEnabled) => updateSettings({ musicEnabled, lobbyMusic: settings.lobbyMusic || musicTracks[0]?.id || '' })} />
+          {musicTracks.length > 0 && <div className="setting-row"><div><strong>{t('settings.lobbyTrack')}</strong></div><select value={settings.lobbyMusic} onChange={(event) => updateSettings({ lobbyMusic: event.target.value, musicEnabled: true })}><option value="">—</option>{musicTracks.map((track) => <option key={track.id} value={track.id}>{track.name}</option>)}</select></div>}
+        </section>
+        <AccountSettings player={player} email={session?.user?.email || ''} onPlayer={receivePlayer} notify={notify} onProfileSaved={(username, avatar) => { setPlayer((current) => ({ ...current, profile: { ...current.profile, username, avatar } })); void refreshPlayer(); }} />
+        <section className="panel settings-panel"><span className="eyebrow">{t('settings.dataEyebrow')}</span><h3>{t('settings.data')}</h3>
+          <div className="live-status"><span className={`live-dot ${errors ? 'warn' : ''}`} /><strong>{loading || refreshing ? t('settings.syncing') : errors ? t('settings.liveErrors', { count: errors }) : t('settings.live')}</strong><small>{t('settings.lastRefresh', { date: data.lastRefresh ? formatDate(data.lastRefresh, true) : '—' })}</small></div>
+          <p>{t('settings.dataText')}</p>
+          <div className="endpoint-list">{Object.entries(endpointStates).map(([name, state]) => <div className="endpoint-row" key={name}><span className={`status-dot ${state.loading ? 'pending' : state.error ? 'error' : 'ok'}`} /><strong>{t(`endpoint.${name}` as MessageKey)}</strong><small>{state.loading ? t('settings.endpointLoading') : state.error || t('settings.endpointOk')}</small></div>)}</div>
+          <button className="button button-ghost button-small" disabled={refreshing} onClick={() => void refresh()}>{refreshing ? t('settings.refreshing') : `↻ ${t('settings.refresh')}`}</button>
+        </section>
+        <section className="panel settings-panel"><span className="eyebrow">{t('settings.backupEyebrow')}</span><h3>{t('settings.backup')}</h3><p>{t('settings.backupText')}</p><div className="settings-actions"><button className="button button-primary" onClick={() => exportState(player)}>↓ {t('settings.export')}</button></div></section>
+        <section className="panel settings-panel danger-panel"><span className="eyebrow">{t('settings.resetEyebrow')}</span><h3>{t('settings.reset')}</h3><p>{t('settings.resetText')}</p><button className="button button-danger" onClick={() => void resetAccount()}>{t('settings.resetButton')}</button></section>
+      </div>
     </>;
   }
 
   function renderPage() {
     switch (activePage) {
-      case 'home': return <HomePage />;
-      case 'boosters': return <BoostersPage />;
-      case 'collection': return renderCatalogPage('Ma collection', 'TES CARTES, TON HISTOIRE', 'Tous les cosmétiques que tu as obtenus. Les doublons sont indiqués sur chaque carte.', pageItems, true);
-      case 'catalogue': return renderCatalogPage('Le catalogue', 'LE COMPENDIUM FORTNITE', 'Explore les cosmétiques remontés par Fortnite-API. Les objets non possédés restent visibles.');
-      case 'new': return renderCatalogPage('Nouveautés', 'FRAÎCHEMENT AJOUTÉ', 'Les derniers cosmétiques signalés par Fortnite-API.', pageItems);
-      case 'shop': return <ShopPage />;
-      case 'news': return <NewsPage />;
-      case 'map': return <MapPage />;
-      case 'modes': return <ModesPage />;
-      case 'profile': return <ProfilePage />;
-      case 'settings': return <SettingsPage />;
-      default: return <HomePage />;
+      case 'home': return renderHomePage();
+      case 'boosters': return renderBoostersPage();
+      case 'quests': return <QuestsPage player={player} onClaim={claimQuest} onCheckin={claimDailyReward} />;
+      case 'collection': return renderCatalogPage(t('collection.title'), t('collection.eyebrow'), t('collection.description'), false);
+      case 'wishlist': return renderCatalogPage(t('wishlist.title'), t('wishlist.eyebrow'), t('wishlist.description'), true);
+      case 'catalogue': return renderCatalogPage(t('catalogue.title'), t('catalogue.eyebrow'), t('catalogue.description', { count: data.cosmetics.length }), true);
+      case 'new': return renderCatalogPage(t('new.title'), t('new.eyebrow'), t('new.description'), true);
+      case 'community': return <CommunityPage myId={player.profile.id} onUser={openUser} notify={notify} onChanged={() => void refreshPlayer()} />;
+      case 'leaderboard': return <LeaderboardPage myId={player.profile.id} onUser={openUser} />;
+      case 'player': return <PublicProfilePage key={viewedUser} userId={viewedUser} cosmeticsById={cosmeticsById} catalogueSize={data.cosmetics.length} onCosmetic={setSelectedCosmetic} onBack={() => navigate(returnPage)} notify={notify} />;
+      case 'shop': return renderShopPage();
+      case 'news': return renderNewsPage();
+      case 'map': return renderMapPage();
+      case 'modes': return renderModesPage();
+      case 'profile': return renderProfilePage();
+      case 'settings': return renderSettingsPage();
+      default: return renderHomePage();
     }
   }
 
-  if (playerLoading) return <div className="sync-screen"><div><strong>CHARGEMENT DE TON ESPACE…</strong><p>Récupération de ta collection et de ton portefeuille.</p></div></div>;
-  if (playerError) return <div className="sync-screen"><div><strong>IMPOSSIBLE DE CHARGER TON COMPTE</strong><p>{playerError}</p><button className="button button-primary" onClick={() => void syncPlayer()}>Réessayer</button></div></div>;
+  if (playerLoading) return <div className="sync-screen"><div><strong>{t('app.loading')}</strong><p>{t('app.loadingText')}</p></div></div>;
+  if (playerError) return <div className="sync-screen"><div><strong>{t('app.loadError')}</strong><p>{playerError}</p><button className="button button-primary" onClick={() => void syncPlayer()}>{t('common.retry')}</button></div></div>;
 
-  const activeLabel = NAV_GROUPS.flatMap((group) => group.items).find((item) => item.id === activePage)?.label || 'Accueil';
+  const navItems = NAV_GROUPS.flatMap((group) => group.items);
+  const activeLabel = activePage === 'player' ? t('nav.player') : t(navItems.find((item) => item.id === activePage)?.label ?? 'nav.home');
+  const lobbyTrack = settings.musicEnabled ? cosmeticsById.get(settings.lobbyMusic) : undefined;
+  const playLobby = Boolean(lobbyTrack?.showcaseVideo && player.collection[lobbyTrack.id]);
+  const pullBooster = lastPull ? findBooster(lastPull.boosterId) : undefined;
 
   return <div className="app-shell">
-    <aside className="sidebar"><div className="brand" onClick={() => setActivePage('home')} role="button" tabIndex={0}><div className="brand-mark"><span>D</span><i /></div><div className="brand-name">DROPZONE<small>FORTNITE TCG</small></div></div>
-      <div className="sidebar-label">MENU PRINCIPAL</div><nav>{NAV_GROUPS.map((group) => <div className="nav-group" key={group.title}><span className="nav-group-title">{group.title}</span>{group.items.map((item) => <button key={item.id} className={`nav-item ${activePage === item.id ? 'active' : ''}`} onClick={() => { setActivePage(item.id); setQuery(''); setCategoryFilter('Toutes'); setRarityFilter('Toutes'); }}><span className="nav-icon">{item.icon}</span><span>{item.label}</span>{item.badge && <i>{item.badge}</i>}</button>)}</div>)}</nav>
-      <div className="sidebar-spacer" /><div className="sidebar-player"><div className="player-avatar">{player.profile.name.trim()[0]?.toUpperCase() || 'J'}</div><div><strong>{player.profile.name}</strong><small>Collectionneur</small></div><button title="Mon profil" onClick={() => setActivePage('profile')}>↗</button></div><div className="sidebar-footer"><span className="live-dot" /> DONNÉES FORTNITE API</div></aside>
-    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>DROPZONE</span><b>/</b>{activeLabel}</div><div className="topbar-actions"><div className="topbar-live"><span className="live-dot" /> {loading ? 'SYNCHRONISATION' : 'LIVE DATA'}</div><span className="account-email">{session?.user?.email || ''}</span><button className="account-logout" title="Se déconnecter" onClick={async () => { await authClient.signOut(); window.location.reload(); }}>Quitter</button><button className="refresh-button" title="Actualiser les données" onClick={() => void refresh(true)}>{refreshing ? '…' : '↻'}</button><button className="wallet-button" onClick={claimDailyReward}><span>◈</span>{formatNumber(player.profile.coins)}<small>COINS</small></button></div></header>
-      <div className="page-content">{renderPage()}</div><footer className="site-footer"><span>DROPZONE <b>·</b> FAN PROJECT NON OFFICIEL</span><span>Fortnite et ses éléments appartiennent à leurs ayants droit. Non affilié à Epic Games.</span></footer></main>
+    <aside className="sidebar"><div className="brand" onClick={() => navigate('home')} role="button" tabIndex={0}><div className="brand-mark"><span>D</span><i /></div><div className="brand-name">DROPZONE<small>FORTNITE TCG</small></div></div>
+      <nav>{NAV_GROUPS.map((group) => <div className="nav-group" key={group.title}><span className="nav-group-title">{t(group.title)}</span>{group.items.map((item) => {
+        const badge = item.id === 'quests' && questsToClaim > 0 ? String(questsToClaim) : item.id === 'wishlist' && Object.keys(player.wishlist).length ? String(Object.keys(player.wishlist).length) : '';
+        return <button key={item.id} className={`nav-item ${activePage === item.id ? 'active' : ''}`} onClick={() => navigate(item.id)}><span className="nav-icon">{item.icon}</span><span>{t(item.label)}</span>{badge && <i>{badge}</i>}</button>;
+      })}</div>)}</nav>
+      <div className="sidebar-spacer" /><div className="sidebar-player"><Avatar name={player.profile.username} src={player.profile.avatar} size="sm" /><div><strong>{player.profile.username}</strong><small>🔥 {formatNumber(player.profile.streak)}</small></div><button title={t('nav.profile')} onClick={() => navigate('profile')}>↗</button></div></aside>
+    <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>DROPZONE</span><b>/</b>{activeLabel}</div><div className="topbar-actions">
+      <button className="wallet-button" onClick={() => navigate('quests')} title={t('currency.coins')}><Currency kind="coins" value={player.profile.coins} /></button>
+      <button className="wallet-button crowns" onClick={() => navigate('quests')} title={t('currency.crowns')}><Currency kind="crowns" value={player.profile.crowns} /></button>
+      <NotificationsMenu notifications={player.notifications} cosmeticsById={cosmeticsById} onCosmetic={setSelectedCosmetic} onUser={openUser} onOpen={() => { apiFetch('/api/player/notifications', { method: 'POST', body: {} }).then(() => setPlayer((current) => ({ ...current, notifications: current.notifications.map((item) => ({ ...item, read: true })) })), () => undefined); }} />
+      <button className="account-logout" title={t('account.signOut')} onClick={async () => { await authClient.signOut(); window.location.reload(); }}>{t('app.quit')}</button>
+    </div></header>
+      <div className="page-content">{renderPage()}</div><footer className="site-footer"><span>DROPZONE <b>·</b> {t('footer.fanProject')}</span><span>{t('footer.legal')}</span></footer></main>
 
-    {lastPull && <div className="modal-backdrop pull-backdrop" role="presentation"><div className="pull-modal"><div className="pull-modal-top"><span className="eyebrow">DROP TERMINÉ · {selectedBooster.name.toUpperCase()}</span><button className="modal-close" onClick={() => setLastPull(null)}>×</button></div><h2>Voici ton <em>butin.</em></h2><p>{lastPull.length} nouvelles cartes ont rejoint ta collection.</p><div className="pull-grid">{lastPull.map(({ cosmetic, rarity }, index) => <div className="pull-card" key={`${cosmetic.id}-${index}`} style={{ animationDelay: `${index * 130}ms` }}><CosmeticCard cosmetic={cosmetic} rarity={rarity} onClick={() => setSelectedCosmetic(cosmetic)} /><span className="pull-rarity" style={{ color: RARITY_META[rarity].color }}>{RARITY_META[rarity].label}</span></div>)}</div><button className="button button-primary" onClick={() => { setLastPull(null); setActivePage('collection'); }}>Voir ma collection →</button></div></div>}
-    {isOpening && <div className="opening-overlay"><div className="opening-pack" style={{ '--booster-accent': selectedBooster.accent } as CSSProperties}><span>{selectedBooster.icon}</span></div><strong>LE DROP ARRIVE…</strong><small>Préparation de tes cartes</small></div>}
-    {selectedCosmetic && <CosmeticModal cosmetic={selectedCosmetic} owned={player.collection[selectedCosmetic.id]} onClose={() => setSelectedCosmetic(null)} onFavorite={() => toggleFavorite(selectedCosmetic.id)} />}
-    {toast && <div className="toast"><span>✦</span>{toast}</div>}
+    {lastPull && <div className="modal-backdrop pull-backdrop" role="presentation"><div className="pull-modal"><div className="pull-modal-top"><span className="eyebrow">{t('pull.done', { booster: t(`cat.${pullBooster?.id ?? 'other'}`).toUpperCase() })}</span><button className="modal-close" onClick={() => setLastPull(null)} aria-label={t('common.close')}>×</button></div><h2>{t('pull.title1')} <em>{t('pull.title2')}</em></h2><p>{t('pull.text', { count: lastPull.cards.length })}</p><div className="pull-grid">{lastPull.cards.map(({ cosmeticId, rarity }, index) => { const cosmetic = cosmeticsById.get(cosmeticId) ?? { id: cosmeticId, name: cosmeticId, category: lastPull.boosterId }; const hit = lastPull.wishlistHits.includes(cosmeticId); return <div className={`pull-card ${hit ? 'wish-hit' : ''}`} key={`${cosmeticId}-${index}`} style={{ animationDelay: `${index * 130}ms` }}><CosmeticCard cosmetic={cosmetic} rarity={rarity} onClick={() => setSelectedCosmetic(cosmetic)} />{hit ? <span className="pull-rarity wish">♥ {t('pull.wishlistHit')}</span> : <span className="pull-rarity" style={{ color: RARITY_META[rarity].color }}>{t(`rarity.${rarity}`)}</span>}</div>; })}</div><div className="hero-actions centered"><button className="button button-primary" disabled={isOpening} onClick={() => void openBooster(lastPull.boosterId)}>{t('pull.again', { price: formatNumber(pullBooster?.price ?? 0) })}</button><button className="button button-ghost" onClick={() => { setLastPull(null); navigate('collection'); }}>{t('pull.seeCollection')} →</button></div></div></div>}
+    {isOpening && <div className="opening-overlay"><div className="opening-pack" style={{ '--booster-accent': selectedBooster.accent } as CSSProperties}><span>{selectedBooster.icon}</span></div><strong>{t('opening.title')}</strong><small>{t('opening.text')}</small></div>}
+    {selectedCosmetic && <CosmeticModal key={selectedCosmetic.id} cosmetic={selectedCosmetic} owned={player.collection[selectedCosmetic.id]} wished={Boolean(player.wishlist[selectedCosmetic.id])} crowns={player.profile.crowns} isLobbyMusic={settings.musicEnabled && settings.lobbyMusic === selectedCosmetic.id}
+      onClose={() => setSelectedCosmetic(null)}
+      onFavorite={() => void toggleFavorite(selectedCosmetic.id)}
+      onWishlist={() => void toggleWishlist(selectedCosmetic.id)}
+      onRecycle={() => void playerAction<{ player: PlayerState; crowns: number }>('/api/player/recycle', { cosmeticId: selectedCosmetic.id }, (payload) => t('recycle.done', { crowns: payload.crowns }))}
+      onCraft={() => void playerAction('/api/player/craft', { cosmeticId: selectedCosmetic.id }, () => t('craft.done', { name: selectedCosmetic.name }))}
+      onGift={(friend) => giftCard(selectedCosmetic.id, friend)}
+      onLobbyMusic={() => setLobbyMusic(selectedCosmetic.id)} />}
+    {playLobby && lobbyTrack && <MusicPlayer track={lobbyTrack} onStop={() => updateSettings({ musicEnabled: false })} />}
+    {toast && <div className="toast" role="status"><span>✦</span>{toast}</div>}
   </div>;
-}
-
-function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
-  return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>{action}</div>;
-}
-function StatCard({ label, value, icon, detail, accent }: { label: string; value: string; icon: string; detail: string; accent?: boolean }) {
-  return <div className={`stat-card ${accent ? 'stat-accent' : ''}`}><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{detail}</small></div>;
-}
-function SettingToggle({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (value: boolean) => void }) {
-  return <div className="setting-row"><div><strong>{label}</strong><small>{description}</small></div><button className={`toggle ${checked ? 'on' : ''}`} onClick={() => onChange(!checked)} aria-pressed={checked}><i /></button></div>;
-}
-function ApiEmpty({ endpoint, states }: { endpoint: string; states: Record<string, EndpointState> }) {
-  const state = states[endpoint];
-  return <div className="empty-state api-empty"><span>◌</span><h3>{state?.loading ? 'Chargement des données…' : 'Données indisponibles'}</h3><p>{state?.error || 'Aucune donnée exploitable n’a été renvoyée par Fortnite-API pour le moment.'}</p></div>;
-}
-function CosmeticModal({ cosmetic, owned, onClose, onFavorite }: { cosmetic: Cosmetic; owned?: OwnedCard; onClose: () => void; onFavorite: () => void }) {
-  const image = imageOf(cosmetic);
-  const rarity = getTcgRarity(cosmetic);
-  return <div className="modal-backdrop" onClick={onClose}><div className="cosmetic-modal" onClick={(event) => event.stopPropagation()}><button className="modal-close" onClick={onClose}>×</button><div className="modal-art" style={{ '--rarity-color': RARITY_META[rarity].color } as CSSProperties}>{image ? <img src={image} alt={cosmetic.name} /> : <span>✦</span>}<span className="modal-rarity">{RARITY_META[rarity].label} · RARETÉ TCG</span></div><div className="modal-info"><span className="eyebrow">{categoryOf(cosmetic).toUpperCase()} · {cosmetic.id}</span><h2>{cosmetic.name}</h2><p>{cosmetic.description || 'Aucune description disponible pour cet objet.'}</p><div className="detail-list"><div><span>Rareté Fortnite</span><strong>{cosmetic.rarity?.displayValue || cosmetic.rarity?.value || 'Non renseignée'}</strong></div><div><span>Série</span><strong>{cosmetic.series?.value || 'Aucune série'}</strong></div><div><span>Set</span><strong>{cosmetic.set?.value || 'Non renseigné'}</strong></div><div><span>Introduction</span><strong>{cosmetic.introduction?.text || [cosmetic.introduction?.chapter, cosmetic.introduction?.season].filter(Boolean).join(' · ') || 'Non renseignée'}</strong></div><div><span>État</span><strong>{owned ? `Possédé · ×${owned.count}` : 'Non possédé'}</strong></div></div>{cosmetic.variants?.length ? <div className="variant-list"><strong>Styles disponibles</strong>{cosmetic.variants.map((variant, index) => <span key={index}>{variant.channel || variant.type || 'Style'} · {variant.options?.length || 0} option(s)</span>)}</div> : null}<button className="button button-ghost" onClick={onFavorite} disabled={!owned}>{owned?.favorite ? '★ Retirer des favoris' : '☆ Ajouter aux favoris'}</button></div></div></div>;
 }

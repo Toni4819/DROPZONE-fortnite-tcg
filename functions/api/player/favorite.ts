@@ -1,16 +1,22 @@
-import { getAuthenticatedUser, json, readJson, type Env } from '../../_shared/auth';
+import { fail, getAuthenticatedUser, json, readJson, type Env } from '../../_shared/auth';
 
 interface FavoriteInput { cosmeticId?: unknown; favorite?: unknown; }
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
-  const user = await getAuthenticatedUser(context.request, context.env);
-  if (!user) return json({ error: 'Connexion requise.' }, 401);
-  const body = await readJson<FavoriteInput>(context.request);
+  const { request, env } = context;
+  const user = await getAuthenticatedUser(request, env);
+  if (!user) return fail(request, 'auth_required', 401);
+  const body = await readJson<FavoriteInput>(request);
   if (!body || typeof body.cosmeticId !== 'string' || body.cosmeticId.length > 100 || typeof body.favorite !== 'boolean') {
-    return json({ error: 'Données invalides.' }, 400);
+    return fail(request, 'invalid_request', 400);
   }
-  const result = await context.env.DB.prepare(`UPDATE player_inventory SET favorite = ? WHERE user_id = ? AND cosmetic_id = ?`)
-    .bind(body.favorite ? 1 : 0, user.id, body.cosmeticId).run();
-  if (!result.meta.changes) return json({ error: 'Cette carte ne figure pas dans ta collection.' }, 404);
-  return json({ ok: true });
+  try {
+    const result = await env.DB.prepare('UPDATE player_inventory SET favorite = ? WHERE user_id = ? AND cosmetic_id = ?')
+      .bind(body.favorite ? 1 : 0, user.id, body.cosmeticId).run();
+    if (!result.meta.changes) return fail(request, 'card_not_owned', 404);
+    return json({ ok: true });
+  } catch (error) {
+    console.error('Erreur favori:', error);
+    return fail(request, 'server_error', 500);
+  }
 };

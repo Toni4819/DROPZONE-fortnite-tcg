@@ -6,7 +6,7 @@ Point d'entrée pour toute session Claude Code sur ce dépôt. **Le code est la 
 
 ## 1. Présentation
 
-DROPZONE est un jeu de collection de cartes (TCG) **non officiel**, construit autour des cosmétiques Fortnite. Ce n'est pas un projet Epic Games. Les joueurs créent un compte (e-mail + mot de passe), reçoivent des coins, ouvrent des boosters, collectionnent des cartes (avec doublons et favoris) et récupèrent une récompense quotidienne. Le catalogue, la boutique, les actualités, la carte et les modes de jeu viennent de l'API publique **Fortnite-API.com** (`https://fortnite-api.com`, langue `fr`).
+DROPZONE est un jeu de collection de cartes (TCG) **non officiel**, construit autour des cosmétiques Fortnite. Ce n'est pas un projet Epic Games. Les joueurs créent un compte (e-mail + mot de passe + pseudo unique, identifié par un UUID), gagnent deux monnaies grâce aux quêtes (**Éclats** pour ouvrir des boosters, **Couronnes** pour le prestige et la fabrication de cartes), ouvrent un booster par catégorie d'objet, collectionnent des cartes (doublons, favoris, wishlist), entretiennent une série de connexion quotidienne, ajoutent des amis, s'offrent des doublons, se parrainent et se comparent dans un classement global. Le catalogue, la boutique, les actualités, la carte et les modes de jeu viennent de l'API publique **Fortnite-API.com** (`https://fortnite-api.com`, langue `fr`).
 
 | Couche | Technologie (versions installées) |
 |---|---|
@@ -18,53 +18,67 @@ DROPZONE est un jeu de collection de cartes (TCG) **non officiel**, construit au
 | Authentification | Better Auth 1.7.29, e-mail + mot de passe |
 | Données de jeu externes | Fortnite-API.com (appelée par le navigateur **et** par le serveur) |
 
-L'interface et les messages d'erreur sont **en français**.
+L'interface existe **en français (référence) et en anglais** (`src/i18n/messages.ts`) ; les erreurs serveur sont traduites selon l'en-tête `Accept-Language` (`functions/_shared/messages.ts`). Thème sombre (référence), clair ou auto.
 
 ---
 
 ## 2. Architecture
 
 ```
-index.html                      Point d'entrée HTML (lang="fr", polices Google)
+index.html                      Point d'entrée HTML (script inline : thème/langue avant le bundle)
 vite.config.ts                  Config Vite minimale (plugin React uniquement, AUCUN proxy /api)
 wrangler.toml                   Config Cloudflare Pages versionnée (bindings D1, nodejs_compat)
-tsconfig.json                   Références : tsconfig.app.json (src, DOM),
-                                tsconfig.functions.json (functions, @cloudflare/workers-types),
-                                tsconfig.node.json (vite.config.ts)
-eslint.config.js                ESLint flat config (règles distinctes front / functions)
-.node-version                   Node 22 pour le build Cloudflare Pages
+scripts/build-light-theme.mjs   Génère src/theme-light.css à partir de src/styles.css
 public/_routes.json             Seules les routes /api/* invoquent les Functions
-migrations/0001_init.sql        Schéma D1 complet (Better Auth + données joueur)
+migrations/0001_init.sql        Schéma initial (tables Better Auth + anciennes tables joueur)
+migrations/0002_…sql            Recrée les tables joueur (2 monnaies, quêtes, social…) — destructive, voir §8
 
 src/
-  main.tsx                      Monte <AuthGate><App/></AuthGate>
-  App.tsx                       Toute l'application (état, navigation, pages internes)
-  styles.css                    Styles globaux (quelques lignes très longues, minifiées)
+  main.tsx                      Applique thème/langue puis monte <AuthGate><App/></AuthGate>
+  App.tsx                       État global, navigation, pages « simples » (fonctions renderXxx)
+  styles.css                    Styles (thème sombre de référence ; lignes longues minifiées + blocs en fin de fichier)
+  theme-light.css               GÉNÉRÉ (npm run theme:light), ne pas modifier à la main
+  i18n/index.ts                 useI18n() → { t, lang, formatNumber, formatDate }
+  i18n/messages.ts              Dictionnaires fr (référence) / en (mêmes clés, vérifié par TS)
   components/
-    AuthGate.tsx                Écran connexion/inscription ; affiche App si session valide
-    CosmeticCard.tsx            Carte d'un cosmétique (composant uniquement)
+    AuthGate.tsx                Connexion/inscription (pseudo, code de parrainage, ?ref=CODE)
+    CosmeticCard.tsx            Carte (repli d'image si une URL échoue)
+    CosmeticModal.tsx           Détail : favori, wishlist, recyclage, fabrication, cadeau, vidéo, musique
+    QuestsPage.tsx              Série quotidienne, quêtes du jour, missions, succès, parrainage
+    SocialPages.tsx             CommunityPage (recherche + amis), LeaderboardPage, PublicProfilePage (casier)
+    AccountSettings.tsx         Pseudo/avatar, e-mail, mot de passe, parrainage, suppression du compte
+    NotificationsMenu.tsx       Cloche + liste des notifications
+    MusicPlayer.tsx             Musique du salon (lecteur YouTube visible)
+    ui.tsx                      PageHeading, StatCard, SettingToggle, Segmented, ApiEmpty, Avatar, Currency, EmptyNotice
   data/
-    auth-client.ts              createAuthClient() de better-auth/react (même origine)
-    api.ts                      Client Fortnite-API (cache mémoire + localStorage)
-    cosmetics.ts                Helpers categoryOf() / imageOf()
-    boosters.ts                 Définition des 7 boosters (PARTAGÉ avec le backend)
-    rarity.ts                   Raretés TCG, getTcgRarity(), BOOSTER_ODDS (PARTAGÉ avec le backend)
-    storage.ts                  Cache localStorage de l'état joueur + export JSON
-  types/index.ts                Types partagés (Cosmetic, PlayerState, OwnedCard, …)
+    catalog.ts                  normaliseCatalog() : /v2/cosmetics → cartes + catégorie (PARTAGÉ)
+    boosters.ts                 20 boosters, un par catégorie, même prix (PARTAGÉ)
+    rarity.ts                   Raretés TCG, getTcgRarityById(), BOOSTER_ODDS unique (PARTAGÉ)
+    economy.ts                  Récompenses de série, recyclage, fabrication, limites, parrainage (PARTAGÉ)
+    quests.ts                   Quêtes du jour, missions, succès, dailyQuestIds() (PARTAGÉ)
+    cosmetics.ts                categoryOf() / imagesOf() / imageOf()
+    api.ts                      Client Fortnite-API (cache mémoire + localStorage, par langue)
+    server.ts                   apiFetch() vers /api/* (cookies, Accept-Language, erreurs { error, code })
+    settings.ts                 Réglages locaux (langue, thème, animations, musique) + useSettings()
+    auth-client.ts              createAuthClient() + traduction des erreurs Better Auth
+    notifications.ts            Texte d'une notification
+    media.ts                    URL d'intégration YouTube
+    storage.ts                  Cache local de l'état joueur + export JSON
+  types/index.ts                Types partagés (Cosmetic, PlayerState, Metrics, PublicProfile…)
 
 functions/
-  _shared/auth.ts               Env, createAuth(), getAuthenticatedUser(), json(), readJson()
-  _shared/player-state.ts       ensureProfile(), loadPlayerState() → PlayerStateResponse
-  api/auth/[[path]].ts          Catch-all /api/auth/* → handler Better Auth
-  api/player.ts                 GET   /api/player
-  api/player/open-booster.ts    POST  /api/player/open-booster
-  api/player/daily-reward.ts    POST  /api/player/daily-reward
-  api/player/favorite.ts        POST  /api/player/favorite
-  api/player/profile.ts         PATCH /api/player/profile
-  api/player/reset.ts           POST  /api/player/reset
+  _shared/auth.ts               Env, createAuth() (UUID, hooks pseudo, changeEmail, deleteUser), fail(), json(), readJson()
+  _shared/messages.ts           Messages d'erreur fr/en
+  _shared/player-state.ts       ensureProfile(), loadPlayerState() (+ métriques), deleteUserData(), helpers notifications
+  _shared/catalog.ts            Catalogue serveur (id → catégorie, cache isolate 10 min), secureRandom()
+  api/auth/[[path]].ts          Catch-all /api/auth/* → Better Auth
+  api/player.ts                 GET  /api/player
+  api/player/*.ts               open-booster, daily-reward, favorite, profile, reset, wishlist, recycle, craft,
+                                referral, notifications, quests/claim
+  api/social/*.ts               friends (GET/POST), gift, search, user, leaderboard
 ```
 
-**Code partagé front/back** : `functions/api/player/open-booster.ts` importe `src/data/boosters.ts`, `src/data/rarity.ts` et `src/types`. Ces fichiers doivent rester **purs** (pas de DOM, `window`, `localStorage` ni React) : ils tournent aussi dans le runtime Workers. Modifier un prix, une cote ou la formule de rareté change le comportement du serveur.
+**Code partagé front/back** : les Functions importent `src/data/{catalog,boosters,rarity,economy,quests}.ts` et `src/types`. Ces fichiers doivent rester **purs** (pas de DOM, `window`, `localStorage` ni React). Modifier un prix, une cote, une récompense ou une quête change le comportement du serveur.
 
 ---
 
@@ -93,6 +107,7 @@ Le propriétaire **ne fait pas de développement local** : tout se teste sur les
 | `npm run lint` | `eslint .` |
 | `npm run build` | `tsc -b && vite build` → `dist/` (c'est aussi la commande de build de Cloudflare Pages) |
 | `npm run cf:check` | Compile les Pages Functions avec `nodejs_compat`, sans rien déployer |
+| `npm run theme:light` | Régénère `src/theme-light.css` — **à lancer après toute modification de couleurs dans `styles.css`** |
 
 **Autres commandes :**
 
@@ -110,95 +125,108 @@ Pas de tests automatisés pour l'instant.
 
 ## 5. Frontend
 
-- **Pas de routeur** : la navigation passe par `activePage` (state dans `App.tsx`), avec un `switch` sur `home`, `boosters`, `collection`, `catalogue`, `new`, `shop`, `news`, `map`, `modes`, `profile` et `settings`. Le menu est défini dans `NAV_GROUPS`.
-- **Pas de librairie d'état** : seulement `useState`/`useCallback`/`useMemo` dans `App`. Les pages (`HomePage`, `BoostersPage`, `ShopPage`, `NewsPage`, `MapPage`, `ModesPage`, `ProfilePage`, `SettingsPage`) sont des fonctions déclarées **dans** `App` et utilisent directement son état. Les petits composants de présentation (`PageHeading`, `StatCard`, `SettingToggle`, `ApiEmpty`, `CosmeticModal`) sont en bas du fichier.
-- **État joueur** :
-  - La source de vérité est le serveur. `fetchPlayerState()` (fonction de module) appelle `GET /api/player`. Au montage, `loadPlayer()` l'exécute ; `syncPlayer()` (bouton « Réessayer ») remet d'abord les états de chargement à zéro.
-  - Règle `react-hooks/set-state-in-effect` : ne jamais appeler `setState` de façon synchrone dans un `useEffect`. Les `setState` d'un chargement se font dans les callbacks `.then`. Les états initiaux (`loading`, `playerLoading`) valent déjà `true`.
-  - Chaque action sensible (booster, récompense quotidienne, reset) remplace `player` par l'état renvoyé par le serveur.
-  - `storage.ts` garde une **copie locale** (`localStorage` clé `dropzone_player_v1`) qui sert de cache d'affichage et de stockage des **réglages** (son, animations réduites). Les réglages ne sont **pas** stockés en D1 : le serveur renvoie toujours des valeurs par défaut, et le client les écrase avec les réglages locaux.
-  - Le pseudo et l'avatar sont modifiés en local (`updatePlayer`) puis envoyés par `saveProfile()` → `PATCH /api/player/profile`.
-- **Données Fortnite** :
-  - `fetchAppData()` (`src/data/api.ts`) appelle en parallèle 13 endpoints : cosmétiques (`/v2/cosmetics`, `br`, `new`, `tracks`, `instruments`, `cars`, `lego`, `lego/kits`), `shop`, `news`, `playlists`, `banners` et `map`.
-  - Les cosmétiques sont dédupliqués par `id`.
-  - Cache : mémoire avec un TTL de 15 min, plus `localStorage` (préfixe `dropzone_api_v1_`) pour les petites réponses (< 850 000 caractères). Les gros catalogues ne sont jamais persistés.
-  - Chaque endpoint a son propre état (`endpointStates`) : une section en échec affiche un état vide ou une erreur au lieu d'inventer des données.
-- **Pagination** : la page courante est liée à une clé formée des filtres (`pageKey`). Elle revient donc à 1 dès qu'un filtre change, sans effet.
+- **Pas de routeur** : la navigation passe par `activePage` (type `Page` dans `App.tsx`) et `NAV_GROUPS`. La page `player` affiche le profil public d'un autre joueur (`viewedUser`).
+- **Pas de librairie d'état** : `useState`/`useCallback`/`useMemo` dans `App`. Les pages simples sont des **fonctions de rendu** (`renderHomePage()`, …) appelées directement — jamais `<HomePage />` déclaré dans `App` (le composant serait recréé à chaque rendu et les champs perdraient le focus). Les pages avec un état propre sont des composants dans `src/components/`.
+- **i18n** : toute chaîne visible passe par `t('clé')` (`useI18n()`). Ajouter une clé dans `fr` **et** `en` de `messages.ts` (TypeScript refuse une clé manquante). Les catégories (`cat.<clé>`), raretés (`rarity.<Rareté>`), quêtes (`quest.<id>`) et familles de succès (`ach.<groupe>`) sont traduites par clé.
+- **Réglages** (`settings.ts`, `localStorage` `dropzone_settings_v1`, jamais en D1) : langue, thème `auto|light|dark` (appliqué via `data-theme` sur `<html>`), animations réduites, son, musique du salon. Le script inline de `index.html` applique le thème avant le chargement.
+- **Thème clair** : `styles.css` est le thème sombre de référence. `theme-light.css` est **généré** : chaque déclaration de couleur est recopiée sous `:root[data-theme=light]` avec des couleurs converties. Après une modification de `styles.css`, lancer `npm run theme:light`.
+- **État joueur** : la source de vérité est le serveur (`GET /api/player` via `apiFetch`). Chaque action renvoie l'état complet, appliqué par `receivePlayer()`, qui annonce aussi les nouvelles notifications non lues (toast). Actualisation automatique : état joueur toutes les 90 s (onglet visible), données Fortnite toutes les 15 min.
+- Règle `react-hooks/set-state-in-effect` : ne jamais appeler `setState` de façon synchrone dans un `useEffect` ; le faire dans les callbacks `.then`.
+- **Données Fortnite** (`fetchAppData(language)`) : 7 endpoints (`/v2/cosmetics`, `/v2/cosmetics/new`, `shop`, `news`, `playlists`, `banners`, `map`) dans la langue de l'utilisateur. `/v2/cosmetics` contient déjà toutes les familles. Les cartes passent par `normaliseCatalog()` (comme côté serveur) : entrées sans nom réel (`"null"`, `"TBD"`) ou sans image écartées, pistes Festival (`title`, `albumArt`) incluses, variantes LEGO de tenues exclues.
+- **Musique** : l'API ne fournit pas de fichier audio. Les cosmétiques avec `showcaseVideo` (dont ~96 musiques du salon et beaucoup d'emotes) ont une vidéo YouTube : aperçu dans la modale, et une musique du salon possédée peut tourner en fond dans `MusicPlayer` (lecteur visible, comme l'exigent les conditions YouTube ; l'autoplay peut être bloqué par le navigateur).
+- **Pagination** : la page courante est liée à une clé formée des filtres (`pageKey`).
 - Les fichiers `.tsx` de `components/` n'exportent que des composants (règle `react-refresh`). Les helpers vont dans `src/data/`.
-- **Rareté TCG** : `getTcgRarity()` est un hash FNV-1a de l'`id`, donc une même carte a toujours la même rareté. Elle est distincte de la rareté officielle Fortnite.
-- **Code présent mais non utilisé par l'UI** : `chooseRarity()` (`rarity.ts`, utilise `Math.random`) ainsi que `importState()` et `clearState()` (`storage.ts`) sont des restes de la version 100 % localStorage. Ne pas les réutiliser pour de la logique de jeu ; ne pas les supprimer sans demande.
+- **Rareté TCG** : `getTcgRarityById()` est un hash FNV-1a de l'`id`, donc une carte a toujours la même rareté, calculable sans catalogue. Elle est distincte de la rareté officielle Fortnite.
+- **Code présent mais non utilisé par l'UI** : `chooseRarity()` (`rarity.ts`, `Math.random`), `loadState()`, `saveState()`, `importState()`, `clearState()` (`storage.ts`). Ne pas les réutiliser pour de la logique de jeu ; ne pas les supprimer sans demande.
 
 ---
 
 ## 6. Backend (Pages Functions)
 
-- Le routage suit les fichiers de `functions/` : chaque fichier exporte `onRequestGet`, `onRequestPost`, `onRequestPatch` ou `onRequest`, typé `PagesFunction<Env>` (type global de `@cloudflare/workers-types`).
-- Les erreurs inattendues (500/502) sont loggées avec `console.error` et renvoient un message générique : ne jamais renvoyer `error.message` au client.
-- `public/_routes.json` limite l'invocation des Functions à `/api/*`. Tout le reste est servi en statique.
-- Toute route joueur suit le même schéma :
-  1. `getAuthenticatedUser(request, env)` ; si l'utilisateur n'est pas connecté, renvoyer `401 { error }`.
-  2. Valider le corps avec `readJson<T>()`. Les champs sont typés `unknown`, puis vérifiés avec `typeof` et des limites de longueur.
-  3. Faire des requêtes D1 paramétrées (`prepare(...).bind(...)`), **jamais** de SQL construit par concaténation.
-  4. Répondre avec `json(data, status)`, qui ajoute `Cache-Control: no-store`. Les erreurs ont la forme `{ error: string }` (en français).
+- Le routage suit les fichiers de `functions/` : chaque fichier exporte `onRequestGet`, `onRequestPost`, `onRequestPatch` ou `onRequest`, typé `PagesFunction<Env>`.
+- Toute route suit le même schéma :
+  1. `getAuthenticatedUser(request, env)` ; sinon `fail(request, 'auth_required', 401)`.
+  2. Valider le corps avec `readJson<T>()` (champs `unknown`, vérifiés avec `typeof` et des limites de longueur).
+  3. Requêtes D1 **paramétrées** (`prepare(...).bind(...)`), jamais de SQL construit avec une entrée utilisateur (le classement choisit une expression dans une table fixe).
+  4. Répondre avec `json(data)` (`Cache-Control: no-store`) ou `fail(request, clé, statut)` → `{ error, code }` traduit. Toute route a un `try/catch` : erreur inattendue → `console.error` + `fail(…, 'server_error', 500)`, jamais `error.message`.
+- `public/_routes.json` limite l'invocation des Functions à `/api/*`.
+- **Limite D1** : le plan gratuit autorise 50 requêtes par invocation (un `batch` compte chaque instruction). Les routes restent largement en dessous ; ne pas ajouter de boucles de requêtes non bornées (d'où le recyclage carte par carte).
 
 | Route | Comportement |
 |---|---|
-| `GET /api/player` | `ensureProfile()` (crée le profil avec 1200 coins si absent), puis renvoie `{ player, account: { id, name, email } }`. |
-| `POST /api/player/open-booster` | Corps `{ boosterId }`. Booster cherché dans `BOOSTERS`. Catalogue Fortnite récupéré **côté serveur** (`/v2/cosmetics?language=fr`, cache en mémoire de l'isolate, 10 min). Tirage avec `crypto.getRandomValues`. Écriture en un seul `DB.batch()` (voir ci-dessous). Renvoie `409` si les coins sont insuffisants, `502` si Fortnite-API échoue. |
-| `POST /api/player/daily-reward` | +150 coins si `last_daily_reward` ≠ date du jour (**UTC**, `toISOString().slice(0,10)`). La condition est dans le `WHERE` de l'`UPDATE`, ce qui la rend idempotente. Le crédit et la ligne `wallet_transactions` (`reason = 'daily_reward'`) sont écrits dans un même `DB.batch()`, avec le même mécanisme `changes() > 0`. Renvoie `409` si déjà récupérée. |
-| `POST /api/player/favorite` | Corps `{ cosmeticId: string ≤100, favorite: boolean }`. Ne modifie qu'une carte possédée (`404` sinon). |
-| `PATCH /api/player/profile` | Corps `{ name: 1–24 caractères, avatar: '' ou URL https ≤500 }`. |
-| `POST /api/player/reset` | Supprime l'inventaire et l'historique et remet `boosters_opened` à 0. **Le solde et `wallet_transactions` sont conservés volontairement** (empêche de créer des coins). |
-| `/api/auth/*` | Délégué à Better Auth (`auth.handler`). |
+| `GET /api/player` | `ensureProfile()` puis `{ player, account: { id, email } }`. `player` inclut collection, historique (100), wishlist, notifications (40), quêtes (`daily`, `claimed`, `metrics`) et parrainage. |
+| `POST /api/player/open-booster` | `{ boosterId }` (= catégorie). Pool = cartes de la catégorie (catalogue serveur), cotes `BOOSTER_ODDS`, `crypto.getRandomValues`. Batch atomique (voir ci-dessous) + notifications wishlist. `409` si Éclats insuffisants. |
+| `POST /api/player/daily-reward` | Série quotidienne (UTC) : `streak + 1` si la veille a été validée, sinon 1. Récompense `streakReward()` (cycle de 7 jours, J7 = Couronnes). Concurrence optimiste (`WHERE last_daily_reward IS ?`). `409` si déjà validée. |
+| `POST /api/player/quests/claim` | `{ questId }`. Progression recalculée par `loadPlayerState()` ; quête du jour seulement si assignée aujourd'hui. `INSERT OR IGNORE quest_claims` puis crédit chaîné. Déclenche aussi la récompense de parrainage. |
+| `POST /api/player/wishlist` | `{ cosmeticId, wished }`. Carte existante, non possédée, 100 max. |
+| `POST /api/player/recycle` | Garde 1 exemplaire, crédite `RECYCLE_VALUE[rareté] × doublons` Couronnes. |
+| `POST /api/player/craft` | Débite `CRAFT_COST[rareté]` Couronnes pour une carte non possédée. |
+| `POST /api/player/referral` | `{ code }` du parrain, une fois, dans les 7 jours suivant l'inscription. |
+| `POST /api/player/notifications` | Marque tout comme lu. |
+| `POST /api/player/favorite` | `{ cosmeticId, favorite }` sur une carte possédée. |
+| `PATCH /api/player/profile` | `{ username, avatar }` : pseudo `^[A-Za-z0-9_]{3,16}$` unique (insensible à la casse), avatar `''` ou URL https ≤ 500. Synchronise `user.name`. |
+| `POST /api/player/reset` | Supprime inventaire et historique. **Soldes, journal et quêtes réclamées conservés** (ne crée jamais de valeur). |
+| `GET/POST /api/social/friends` | Liste (amis, reçues, envoyées) / `{ action: request\|accept\|decline\|remove, userId }`. Une demande croisée devient une amitié. |
+| `POST /api/social/gift` | `{ friendId, cosmeticId }` : un **doublon** à un ami, 3 par jour (UTC). Notifie le destinataire (+ wishlist). |
+| `GET /api/social/search?q=` | Préfixe de pseudo (`LIKE` échappé) ou UUID exact, 20 résultats. |
+| `GET /api/social/user?id=` | Profil public + casier (collection, favoris) + relation. |
+| `GET /api/social/leaderboard?by=` | `collection`, `boosters`, `prestige` (Couronnes gagnées), `streak` : top 50 + rang du joueur. |
+| `/api/auth/*` | Better Auth (inscription, connexion, `change-email`, `change-password`, `delete-user`…). |
 
-**Transaction d'ouverture de booster** (`open-booster.ts`). C'est un point critique : ne pas réordonner les requêtes sans comprendre la chaîne.
-1. `UPDATE player_profiles SET coins = coins - price … WHERE coins >= price` : le débit n'a lieu que si le solde suffit.
-2. Chaque `INSERT` suivant (wallet, inventaire, historique) est conditionné par `WHERE changes() > 0`, c'est-à-dire par le succès de la requête **précédente** dans le batch. Si le débit échoue, rien d'autre n'est écrit.
-3. Ensuite, `batch[0].meta.changes !== 1` → réponse `409`.
+**Transactions atomiques.** Deux mécanismes, à ne pas casser :
+1. **Chaîne `changes() > 0`** : chaque instruction ne s'exécute que si la précédente a modifié une ligne (ex. `open-booster` : débit conditionnel `WHERE coins >= price`, puis journal, inventaire, historique). Réordonner casse la chaîne.
+2. **Garde `EXISTS (… id = ?)`** : les écritures suivantes vérifient l'existence d'une ligne créée plus haut dans le batch avec un identifiant connu (historique du booster, cadeau, transaction de fabrication, `quest_claims`, `referrals.reward_id`). Utile quand la chaîne `changes()` serait rompue par une instruction intermédiaire.
+
+**Économie** (`src/data/economy.ts`, `quests.ts`) : les Éclats ne s'obtiennent **que** par la série quotidienne, les quêtes, les missions et le parrainage (1200 au départ). Les Couronnes viennent des succès, de certaines missions, du 7e jour de série, du parrainage et du recyclage ; elles servent à fabriquer une carte précise. Chaque mouvement est journalisé dans `wallet_transactions` (`currency` = `coins` | `crowns`).
+
+**Parrainage** : quand le filleul atteint `REFERRAL.questsRequired` (5) quêtes réclamées, le filleul et le parrain reçoivent chacun 500 Éclats + 25 Couronnes, une seule fois par filleul, au plus 10 filleuls récompensés par parrain.
 
 ---
 
 ## 7. Authentification (Better Auth)
 
-- Serveur : `createAuth(env, request)` dans `functions/_shared/auth.ts`. Une instance est créée **par requête**, avec `baseURL` égal à l'origine de la requête.
-- Configuration actuelle :
-  - `emailAndPassword` activé, mot de passe de 8 à 128 caractères, `autoSignIn: true` ;
-  - session de 30 jours, renouvelée toutes les 24 h ;
-  - IP lue dans `cf-connecting-ip` ;
+- Serveur : `createAuth(env, request)` dans `functions/_shared/auth.ts`, une instance **par requête**, `baseURL` = origine de la requête.
+- Configuration :
+  - `emailAndPassword` (8 à 128 caractères, `autoSignIn`) ; session de 30 jours renouvelée toutes les 24 h ; IP via `cf-connecting-ip` ;
+  - **identifiants UUID** : `advanced.database.generateId: () => crypto.randomUUID()` (le mode `'uuid'` de Better Auth suppose une génération côté base que D1 ne fait pas → échec d'inscription) ;
+  - `databaseHooks.user.create.before` valide le pseudo (`USERNAME_PATTERN`) et son unicité (erreurs `INVALID_USERNAME`, `USERNAME_TAKEN`) ; `after` crée le profil joueur ;
+  - `user.changeEmail` sans vérification (pas de fournisseur d'e-mails). Better Auth répond « succès » même si l'adresse est prise (anti-énumération) : le client relit la session pour vérifier ;
+  - `user.deleteUser` avec mot de passe ; `beforeDelete` appelle `deleteUserData()` (toutes les tables joueur ; les parrainages où il était parrain gardent la ligne avec `referrer_id = NULL`).
   - `trustedOrigins` = origine courante + `http://localhost:5173` + `http://127.0.0.1:5173`.
-- Better Auth reçoit directement `env.DB` comme base de données, avec ses tables `user`, `session`, `account` et `verification`. Les mots de passe sont hachés par Better Auth dans `account.password`.
-- Client : `src/data/auth-client.ts` utilise `createAuthClient()` sans `baseURL`, donc la même origine. `AuthGate` utilise `authClient.useSession()`, `signUp.email`, `signIn.email` (`rememberMe: true`) puis `window.location.reload()`. La déconnexion passe par `authClient.signOut` dans `App.tsx`.
-- Les sessions passent par un cookie géré par Better Auth. Les `fetch` vers `/api/player*` utilisent `credentials: 'include'`.
-- **Non activé** : vérification d'e-mail et récupération de mot de passe (pas de fournisseur d'e-mails). La table `verification` existe mais n'est pas utilisée par ces flux.
-- Toute nouvelle route protégée **doit** appeler `getAuthenticatedUser()` et utiliser `user.id` venant de la session, jamais un identifiant envoyé par le client.
+- Le compte est identifié par son **UUID** ; le pseudo (`player_profiles.username`, recopié dans `user.name`) est modifiable.
+- Client : `authClient` (`src/data/auth-client.ts`), `authErrorMessage()` traduit les codes d'erreur. Les `fetch` vers `/api/*` passent par `apiFetch()` (`credentials: 'include'`).
+- **Non activé** : vérification d'e-mail et récupération de mot de passe.
+- Toute nouvelle route protégée **doit** appeler `getAuthenticatedUser()` et utiliser `user.id` de la session, jamais un identifiant envoyé par le client (sauf comme *cible* : ami, profil consulté).
 
 ---
 
 ## 8. Base de données D1
 
-Schéma unique : `migrations/0001_init.sql`. Il utilise `CREATE TABLE/INDEX IF NOT EXISTS`, ce qui permet de le rejouer sans erreur. Le 2026-12-01, les 8 tables étaient présentes sur `dropzone-db` **et** `dropzone-preview-db`. `0001` a été appliqué manuellement, sans passer par `wrangler d1 migrations` : la première exécution de `db:migrate:*` rejouera donc `0001` (sans effet grâce aux `IF NOT EXISTS`) et l'enregistrera dans `d1_migrations`.
+Schéma : `migrations/0001_init.sql` (tables Better Auth) puis `migrations/0002_social_quests_currencies.sql`, qui **supprime et recrée** les tables joueur. Cette migration destructive a été écrite le 2026-12-01 alors que les deux bases étaient vides, avec l'accord explicite du propriétaire ; elle a été appliquée sur **Preview** et **Production** le 2026-12-01 (en Production, un seul profil vierge a été recréé ; le compte existant garde son ancien identifiant non-UUID). Les deux migrations sont suivies dans `d1_migrations`. Les prochaines migrations doivent redevenir additives.
 
 | Table | Rôle | Clés / contraintes |
 |---|---|---|
-| `user` | Utilisateurs Better Auth | PK `id`, `email` unique |
-| `session` | Sessions Better Auth | `token` unique, FK `userId` → `user` ON DELETE CASCADE |
-| `account` | Identifiants (mot de passe haché) | FK `userId`, unique (`providerId`, `accountId`) |
-| `verification` | Jetons Better Auth | index `identifier` |
-| `player_profiles` | Profil, solde, compteur | PK/FK `user_id`, `coins ≥ 0` (défaut 1200), `boosters_opened ≥ 0`, `last_daily_reward` (YYYY-MM-DD) |
+| `user`, `session`, `account`, `verification` | Better Auth (ids UUID pour les nouveaux comptes) | voir `0001` |
+| `player_profiles` | Profil, soldes, série | PK `user_id`, `username` UNIQUE `COLLATE NOCASE`, `coins ≥ 0` (1200), `crowns ≥ 0`, `streak`, `best_streak`, `last_daily_reward`, `referral_code` UNIQUE |
 | `player_inventory` | Cartes possédées | PK (`user_id`, `cosmetic_id`), `count ≥ 1`, `favorite ∈ {0,1}` |
-| `booster_history` | Ouvertures | PK `id`, `cards_json` = `[{cosmeticId, rarity}]` (JSON texte) |
-| `wallet_transactions` | Journal des mouvements de coins | `amount` signé, `reason` (`daily_reward`, `booster:<id>`) |
+| `booster_history` | Ouvertures | `booster_id` = catégorie, `cards_json` = `[{cosmeticId, rarity}]` |
+| `wallet_transactions` | Journal des deux monnaies | `currency` ∈ (`coins`, `crowns`), `amount` signé, `reason` (`daily_reward`, `booster:<cat>`, `quest:<id>`, `referral`, `recycle:<id>`, `craft:<id>`) |
+| `wishlist` | Cartes recherchées | PK (`user_id`, `cosmetic_id`) |
+| `notifications` | `wishlist_hit`, `gift_received`, `friend_request`, `friend_accepted`, `referral_reward` | `actor_id` FK `ON DELETE SET NULL`, `read_at` |
+| `quest_claims` | Quêtes réclamées | PK (`user_id`, `quest_id`, `period`) ; `period` = date UTC ou `once` |
+| `referrals` | Parrainages | PK `referee_id`, `referrer_id` (SET NULL), `reward_id` UNIQUE |
+| `friend_requests`, `friendships` | Amis (amitié stockée dans les deux sens) | PK composites |
+| `gifts` | Cadeaux envoyés | index (`from_user_id`, `created_at`) pour la limite quotidienne |
 
-- Toutes les tables joueur ont une FK vers `user(id)` avec `ON DELETE CASCADE`.
-- Conventions de nommage : les tables Better Auth sont en **camelCase** avec des dates en INTEGER. Les tables DROPZONE sont en **snake_case** avec des dates **ISO-8601 en TEXT**.
-- Les `cosmetic_id` ne sont pas des clés étrangères : ils désignent des identifiants Fortnite-API externes.
-- `loadPlayerState()` ne lit que les 100 dernières entrées d'historique. La table elle-même n'est pas purgée.
+- Toutes les tables joueur ont une FK vers `user(id)` ; `deleteUserData()` nettoie aussi explicitement.
+- Conventions : tables Better Auth en **camelCase** avec dates INTEGER ; tables DROPZONE en **snake_case** avec dates **ISO-8601 TEXT** (comparaisons de dates par chaîne, ex. `opened_at >= '2026-12-01'`).
+- Les `cosmetic_id` ne sont pas des clés étrangères (identifiants Fortnite-API).
+- **Progression des quêtes** : pas de compteurs stockés ; `loadPlayerState()` calcule les métriques (`Metrics`) à partir des tables (une requête agrégée).
 
 **Règles de persistance et de migration**
-- Toute évolution du schéma passe par un **nouveau** fichier `migrations/000N_<description>.sql`. Ne jamais modifier `0001_init.sql` une fois appliqué.
-- Les migrations doivent être **additives** (`ADD COLUMN` avec défaut, nouvelles tables ou index). Pas de `DROP`, de `DELETE` massif ni de recréation de table sans demande explicite et sans plan de sauvegarde.
-- Si tu modifies une table Better Auth, vérifie la compatibilité avec la version de `better-auth` installée.
-- Les migrations s'appliquent d'abord en local, puis sur **Preview**, puis sur **Production**. Les migrations distantes ne se lancent que sur demande explicite.
+- Toute évolution du schéma passe par un **nouveau** fichier `migrations/000N_<description>.sql`. Ne jamais modifier un fichier déjà appliqué.
+- Migrations **additives** par défaut. Pas de `DROP`, de `DELETE` massif ni de recréation de table sans demande explicite et sans plan de sauvegarde.
+- Ordre : local (`wrangler d1 migrations apply dropzone-preview-db --local`), puis **Preview**, puis **Production**. Les migrations distantes ne se lancent que sur demande explicite.
 
 ---
 
@@ -240,8 +268,9 @@ La configuration est versionnée dans **`wrangler.toml`**. Elle a été génér�
 - `npm run check` et `npm run build` doivent passer **sans erreur** avant de considérer une tâche terminée.
 - Style existant : guillemets simples, points-virgules, indentation de 2 espaces, fonctions courtes. Les composants React sont des fonctions dans des fichiers `.tsx`, avec un export par défaut pour le composant principal. Les messages utilisateur et les commentaires sont en français.
 - `App.tsx` et `styles.css` contiennent de très longues lignes : utilise des modifications ciblées avec `Edit` et des chaînes uniques. Ne reformate pas tout le fichier.
-- Les contrats front/back doivent rester alignés : `PlayerStateResponse` (`functions/_shared/player-state.ts`) ↔ `PlayerState` (`src/types/index.ts`), et le format `{ error }` des réponses.
-- Logique métier unique : prix et cartes par booster dans `BOOSTERS`, cotes dans `BOOSTER_ODDS`, rareté dans `getTcgRarity()`. Ne pas les dupliquer.
+- Le format des erreurs API est `{ error, code }` (`fail()`).
+- Logique métier unique : boosters dans `BOOSTERS`, cotes dans `BOOSTER_ODDS`, rareté dans `getTcgRarityById()`, économie dans `economy.ts`, quêtes dans `quests.ts`, catégories dans `normaliseCatalog()`. Ne pas les dupliquer.
+- Les contrats front/back partagent directement `PlayerState`, `PublicProfile`, etc. (`src/types`).
 
 ### Règles impératives pour toute modification
 
@@ -266,7 +295,7 @@ La configuration est versionnée dans **`wrangler.toml`**. Elle a été génér�
 
 ## 12. Sécurité
 
-- **Le serveur décide, le client affiche.** Le client n'envoie que des intentions : `boosterId`, `cosmeticId` + `favorite`, ou `name` + `avatar`. Il n'envoie jamais de solde, de liste de cartes, de rareté ou de prix. Toute nouvelle fonctionnalité qui touche aux coins ou à l'inventaire doit suivre ce modèle.
+- **Le serveur décide, le client affiche.** Le client n'envoie que des intentions (`boosterId`, `questId`, `cosmeticId`, `friendId`, `code`, `username` + `avatar`…). Il n'envoie jamais de solde, de liste de cartes, de rareté, de prix ni de progression de quête : le serveur recalcule tout. Toute nouvelle fonctionnalité qui touche aux coins ou à l'inventaire doit suivre ce modèle.
 - Aléatoire de jeu : uniquement `crypto.getRandomValues` côté serveur. Jamais `Math.random`, et jamais de tirage côté client.
 - Les mouvements de coins doivent être **atomiques** (`DB.batch`, ou condition dans le `WHERE`) et **journalisés** dans `wallet_transactions`. La contrainte `CHECK (coins >= 0)` est un filet de sécurité, pas une validation.
 - Les endpoints de réinitialisation ou d'administration ne doivent jamais pouvoir créer de la valeur (voir le commentaire de `reset.ts`).
@@ -290,7 +319,8 @@ Le flux normal passe par l'**intégration Git** de Cloudflare Pages. Le build Pa
 
 ## Points connus à surveiller (non corrigés)
 
-- Aucun test automatisé.
-- `daily-reward`, `favorite`, `profile` et `reset` n'ont pas de `try/catch` : une erreur D1 produit une page 500 de Cloudflare au lieu d'un JSON `{ error }`. Le front affiche alors un message générique.
-- Les pages sont des fonctions déclarées dans `App` (`App.tsx` fait environ 360 lignes très longues). Un découpage en fichiers serait possible, mais c'est un refactor à ne faire que sur demande.
+- Aucun test automatisé (les parcours API ont été vérifiés manuellement sur une D1 locale le 2026-12-01).
+- Le thème clair est généré automatiquement : certaines zones peuvent demander des retouches manuelles (à ajouter à la fin de `styles.css` avec un sélecteur `:root[data-theme=light] …` : le générateur ignore ces règles, qui s’appliquent telles quelles).
+- `App.tsx` reste volumineux ; un découpage plus poussé des pages restantes n'est à faire que sur demande.
+- Le classement « collection » et « prestige » utilise des sous-requêtes par joueur : à indexer ou dénormaliser si le nombre de joueurs devient important.
 - Les anciennes données `localStorage` (version pré-D1) ne sont pas migrées vers le serveur (README).

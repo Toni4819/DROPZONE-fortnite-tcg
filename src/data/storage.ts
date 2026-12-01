@@ -1,68 +1,31 @@
-import type { PlayerState, OwnedCard, PullRecord, TcgRarity } from '../types';
+import type { PlayerState } from '../types';
+import { emptyMetrics } from './quests';
+import { STARTING_COINS } from './economy';
 
-const KEY = 'dropzone_player_v1';
-const SCHEMA_VERSION = 1;
-const VALID_RARITIES: TcgRarity[] = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Exclusive'];
+// Copie locale de l'état joueur (cache d'affichage) et export JSON.
+// La source de vérité reste le serveur ; les réglages sont dans settings.ts.
+const KEY = 'dropzone_player_v2';
+const SCHEMA_VERSION = 2;
 
 export function createDefaultState(): PlayerState {
+  const now = new Date().toISOString();
   return {
     schemaVersion: SCHEMA_VERSION,
-    profile: { name: 'Joueur', avatar: '', coins: 1200, boostersOpened: 0, createdAt: new Date().toISOString() },
-    collection: {}, history: [], settings: { sound: true, reduceMotion: false, language: 'fr' },
+    profile: {
+      id: '', username: '', avatar: '', coins: STARTING_COINS, crowns: 0, boostersOpened: 0,
+      streak: 0, bestStreak: 0, referralCode: '', createdAt: now,
+    },
+    collection: {}, history: [], wishlist: {}, notifications: [],
+    quests: { day: now.slice(0, 10), daily: [], claimed: [], metrics: emptyMetrics() },
+    referral: { rewarded: false, canEnter: false, sponsoredRewarded: 0, sponsoredPending: 0 },
   };
 }
 
 function validateState(value: unknown): PlayerState | null {
   if (!value || typeof value !== 'object') return null;
   const candidate = value as Partial<PlayerState>;
-  if (!candidate.profile || typeof candidate.profile !== 'object' || !candidate.collection || typeof candidate.collection !== 'object' || Array.isArray(candidate.collection)) return null;
-  const defaults = createDefaultState();
-  const rawProfile = candidate.profile;
-  const collection: Record<string, OwnedCard> = {};
-  for (const [id, raw] of Object.entries(candidate.collection)) {
-    if (!raw || typeof raw !== 'object') continue;
-    const item = raw as Partial<OwnedCard>;
-    const count = Math.floor(Number(item.count));
-    if (!id || !Number.isFinite(count) || count < 1) continue;
-    collection[id] = {
-      cosmeticId: id,
-      count,
-      firstObtained: typeof item.firstObtained === 'string' ? item.firstObtained : new Date().toISOString(),
-      lastObtained: typeof item.lastObtained === 'string' ? item.lastObtained : new Date().toISOString(),
-      favorite: item.favorite === true,
-    };
-  }
-  const history: PullRecord[] = Array.isArray(candidate.history) ? candidate.history.slice(0, 100).flatMap((raw) => {
-    if (!raw || typeof raw !== 'object') return [];
-    const item = raw as Partial<PullRecord>;
-    if (typeof item.id !== 'string' || typeof item.boosterId !== 'string' || !Array.isArray(item.cards)) return [];
-    const cards = item.cards.flatMap((card) => {
-      if (!card || typeof card !== 'object') return [];
-      const entry = card as { cosmeticId?: unknown; rarity?: unknown };
-      return typeof entry.cosmeticId === 'string' && VALID_RARITIES.includes(entry.rarity as TcgRarity)
-        ? [{ cosmeticId: entry.cosmeticId, rarity: entry.rarity as TcgRarity }]
-        : [];
-    });
-    return [{ id: item.id, boosterId: item.boosterId, openedAt: typeof item.openedAt === 'string' ? item.openedAt : new Date().toISOString(), cards }];
-  }) : [];
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    profile: {
-      name: typeof rawProfile.name === 'string' ? rawProfile.name.slice(0, 24) : defaults.profile.name,
-      avatar: typeof rawProfile.avatar === 'string' ? rawProfile.avatar : '',
-      coins: Math.max(0, Math.floor(Number(rawProfile.coins) || 0)),
-      boostersOpened: Math.max(0, Math.floor(Number(rawProfile.boostersOpened) || 0)),
-      lastDailyReward: typeof rawProfile.lastDailyReward === 'string' ? rawProfile.lastDailyReward : undefined,
-      createdAt: typeof rawProfile.createdAt === 'string' ? rawProfile.createdAt : defaults.profile.createdAt,
-    },
-    collection,
-    history,
-    settings: {
-      sound: candidate.settings?.sound !== false,
-      reduceMotion: candidate.settings?.reduceMotion === true,
-      language: 'fr',
-    },
-  };
+  if (candidate.schemaVersion !== SCHEMA_VERSION || !candidate.profile || !candidate.collection || typeof candidate.collection !== 'object') return null;
+  return { ...createDefaultState(), ...candidate } as PlayerState;
 }
 
 export function loadState(): PlayerState {
@@ -92,7 +55,7 @@ export async function importState(file: File): Promise<PlayerState> {
   const parsed: unknown = JSON.parse(await file.text());
   const candidate = parsed && typeof parsed === 'object' && 'state' in parsed ? (parsed as { state: unknown }).state : parsed;
   const valid = validateState(candidate);
-  if (!valid) throw new Error('Ce fichier ne contient pas une sauvegarde DROPZONE valide.');
+  if (!valid) throw new Error('Invalid DROPZONE backup.');
   return valid;
 }
 

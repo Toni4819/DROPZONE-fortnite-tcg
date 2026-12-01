@@ -1,28 +1,41 @@
-import { getAuthenticatedUser, json, readJson, type Env } from '../../_shared/auth';
+import { fail, getAuthenticatedUser, json, readJson, type Env } from '../../_shared/auth';
+import { USERNAME_PATTERN } from '../../../src/data/economy';
 
-interface ProfileInput { name?: unknown; avatar?: unknown; }
+interface ProfileInput { username?: unknown; avatar?: unknown; }
 
+function validAvatar(avatar: string): boolean {
+  if (!avatar) return true;
+  if (avatar.length > 500) return false;
+  try { return new URL(avatar).protocol === 'https:'; } catch { return false; }
+}
+
+// Modifie le pseudo (unique, insensible à la casse) et l'avatar. Le compte reste identifié par son UUID.
 export const onRequestPatch: PagesFunction<Env> = async (context) => {
-  const user = await getAuthenticatedUser(context.request, context.env);
-  if (!user) return json({ error: 'Connexion requise.' }, 401);
+  const { request, env } = context;
+  const user = await getAuthenticatedUser(request, env);
+  if (!user) return fail(request, 'auth_required', 401);
 
-  const body = await readJson<ProfileInput>(context.request);
-  if (!body) return json({ error: 'Requête invalide.' }, 400);
-
-  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const body = await readJson<ProfileInput>(request);
+  if (!body) return fail(request, 'invalid_request', 400);
+  const username = typeof body.username === 'string' ? body.username.trim() : '';
   const avatar = typeof body.avatar === 'string' ? body.avatar.trim() : '';
-  if (name.length < 1 || name.length > 24) return json({ error: 'Le pseudo doit contenir entre 1 et 24 caractères.' }, 400);
-  if (avatar.length > 500) return json({ error: 'URL d’avatar trop longue.' }, 400);
-  if (avatar) {
-    try {
-      const url = new URL(avatar);
-      if (url.protocol !== 'https:') throw new Error('Protocole invalide');
-    } catch {
-      return json({ error: 'L’avatar doit être une URL HTTPS valide.' }, 400);
-    }
-  }
+  if (!USERNAME_PATTERN.test(username)) return fail(request, 'invalid_username', 400);
+  if (!validAvatar(avatar)) return fail(request, 'invalid_avatar', 400);
 
-  await context.env.DB.prepare(`UPDATE player_profiles SET display_name = ?, avatar = ?, updated_at = ? WHERE user_id = ?`)
-    .bind(name, avatar, new Date().toISOString(), user.id).run();
-  return json({ ok: true, name, avatar });
+  try {
+    const taken = await env.DB.prepare('SELECT 1 FROM player_profiles WHERE username = ? AND user_id <> ?').bind(username, user.id).first();
+    if (taken) return fail(request, 'username_taken', 409);
+    const now = new Date().toISOString();
+    await env.DB.batch([
+      env.DB.prepare('UPDATE player_profiles SET username = ?, avatar = ?, updated_at = ? WHERE user_id = ?').bind(username, avatar, now, user.id),
+      // Nom Better Auth gardé synchronisé (dates Better Auth en millisecondes).
+      env.DB.prepare('UPDATE `user` SET name = ?, updatedAt = ? WHERE id = ?').bind(username, Date.now(), user.id),
+    ]);
+    return json({ ok: true, username, avatar });
+  } catch (error) {
+    // Collision simultanée sur l'index UNIQUE.
+    if (error instanceof Error && error.message.includes('UNIQUE')) return fail(request, 'username_taken', 409);
+    console.error('Erreur profil:', error);
+    return fail(request, 'server_error', 500);
+  }
 };

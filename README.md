@@ -22,12 +22,17 @@ npm run preview
 
 - Accueil avec statistiques, progression, nouveautés et activité récente.
 - Catalogue des cosmétiques, recherche, filtres, tri et pagination.
-- Collection personnelle avec doublons et favoris.
-- Sept boosters avec probabilités et animation d'ouverture.
+- Collection personnelle avec doublons, favoris et wishlist (notification quand une carte recherchée est obtenue).
+- Un booster par type d'objet (tenues, pioches, emotes, pistes Festival…), même prix et mêmes probabilités.
 - Rareté TCG attribuée de façon stable par cosmétique, séparée de la rareté officielle Fortnite.
 - Boutique, actualités, carte, playlists et bannières quand les endpoints les renvoient.
 - Comptes par adresse e-mail et mot de passe via Better Auth.
-- Profils, coins, récompenses quotidiennes, collection, favoris et historique synchronisés avec Cloudflare D1.
+- Deux monnaies : les Éclats (ouverture de boosters) et les Couronnes (prestige, fabrication de cartes, gagnées par les succès et le recyclage des doublons).
+- Série de connexion quotidienne, quêtes du jour, missions sans limite de temps et succès.
+- Amis, cadeaux de doublons, parrainage récompensé, recherche de joueurs (profil et casier) et classement global.
+- Compte : pseudo unique modifiable (compte identifié par un UUID), changement d'e-mail et de mot de passe, suppression du compte.
+- Interface en français et en anglais, thème clair, sombre ou automatique, musique du salon en fond.
+- Progression synchronisée sur le serveur (Cloudflare D1).
 - Export JSON des données joueur.
 
 ## Architecture de production
@@ -59,7 +64,7 @@ Les endpoints sont regroupés dans `src/data/api.ts`. Certaines routes peuvent �
 
 ## Données
 
-`player_profiles`, `player_inventory`, `booster_history` et `wallet_transactions` sont stockés dans D1. Les utilisateurs, comptes de connexion, mots de passe hachés et sessions sont gérés par Better Auth dans les tables `user`, `account`, `session` et `verification`. Les préférences son/animations restent locales.
+Les profils, inventaires, historiques, transactions, quêtes, wishlists, notifications, amitiés, cadeaux et parrainages sont stockés dans D1 (schéma : `migrations/`). Les utilisateurs, comptes de connexion, mots de passe hachés et sessions sont gérés par Better Auth dans les tables `user`, `account`, `session` et `verification`. Les préférences (langue, thème, animations, musique) restent locales au navigateur.
 
 La vérification des adresses e-mail et la récupération de mot de passe ne sont pas activées dans cette version : elles nécessitent un fournisseur d'envoi d'e-mails. Les anciennes données `localStorage` du site public ne sont pas automatiquement migrées.
 

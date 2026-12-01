@@ -9,6 +9,7 @@
     "typecheck": "tsc -b",
     "lint": "eslint .",
     "check": "npm run typecheck && npm run lint",
+    "theme:light": "node scripts/build-light-theme.mjs",
     "preview": "vite preview --host 0.0.0.0",
     "cf:dev": "wrangler pages dev dist",
     "cf:check": "wrangler pages functions build --outdir node_modules/.tmp/functions-check --compatibility-flags nodejs_compat",

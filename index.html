@@ -6,8 +6,18 @@
     <meta name="theme-color" content="#10131c" />
     <meta name="description" content="Un jeu de collection non officiel autour des cosmétiques Fortnite." />
     <title>DROPZONE — Fortnite TCG</title>
+    <script>
+      // Applique le thème et la langue avant le chargement du bundle (évite un flash du mauvais thème).
+      (function () {
+        try {
+          var s = JSON.parse(localStorage.getItem('dropzone_settings_v1') || '{}');
+          var theme = s.theme === 'light' || s.theme === 'dark' ? s.theme : (window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark');
+          document.documentElement.dataset.theme = theme;
+          if (s.language === 'en' || s.language === 'fr') document.documentElement.lang = s.language;
+        } catch (e) { document.documentElement.dataset.theme = 'dark'; }
+      })();
+    </script>
     <link rel="preconnect" href="https://fortnite-api.com" />
-    <link rel="preconnect" href="https://images.unsplash.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />

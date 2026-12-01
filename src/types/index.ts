@@ -1,8 +1,15 @@
 export type TcgRarity = 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Exclusive';
 
+/** Catégorie TCG d'un cosmétique : une catégorie = un booster. */
+export type CategoryKey =
+  | 'outfit' | 'backpack' | 'pickaxe' | 'glider' | 'emote' | 'emoji' | 'spray' | 'banner'
+  | 'wrap' | 'loadingscreen' | 'contrail' | 'music' | 'jamtrack' | 'instrument' | 'vehicle'
+  | 'legokit' | 'shoe' | 'sidekick' | 'aura' | 'bean' | 'other';
+
 export interface Cosmetic {
   id: string;
   name: string;
+  category: CategoryKey;
   description?: string;
   type?: { value?: string; displayValue?: string; backendValue?: string };
   rarity?: { value?: string; displayValue?: string; backendValue?: string };
@@ -11,6 +18,8 @@ export interface Cosmetic {
   introduction?: { chapter?: string; season?: string; text?: string };
   images?: Record<string, string | undefined>;
   variants?: Array<{ channel?: string; type?: string; options?: Array<{ tag?: string; name?: string; image?: string }> }>;
+  /** Identifiant YouTube de la vidéo de présentation (musiques du salon, emotes…). */
+  showcaseVideo?: string;
   added?: string;
   apiSource?: string;
 }
@@ -23,20 +32,71 @@ export interface OwnedCard {
   favorite: boolean;
 }
 
+export interface PullCard {
+  cosmeticId: string;
+  rarity: TcgRarity;
+}
+
 export interface PullRecord {
   id: string;
   openedAt: string;
   boosterId: string;
-  cards: Array<{ cosmeticId: string; rarity: TcgRarity }>;
+  cards: PullCard[];
 }
 
 export interface PlayerProfile {
-  name: string;
+  /** UUID stable du compte (le pseudo peut changer). */
+  id: string;
+  username: string;
   avatar: string;
   coins: number;
+  crowns: number;
   boostersOpened: number;
   lastDailyReward?: string;
+  streak: number;
+  bestStreak: number;
+  referralCode: string;
   createdAt: string;
+}
+
+export type MetricKey =
+  | 'boostersToday' | 'newCardsToday' | 'wishlistToday' | 'giftsToday' | 'recyclesToday' | 'checkinToday'
+  | 'boostersTotal' | 'boosterCategories' | 'uniqueCards' | 'legendaryCards' | 'bestStreak' | 'giftsSent'
+  | 'friends' | 'coinsEarned' | 'wishlistCount' | 'crafts' | 'referralsRewarded' | 'hasAvatar' | 'questsClaimed';
+
+export type Metrics = Record<MetricKey, number>;
+
+export type NotificationKind = 'wishlist_hit' | 'gift_received' | 'friend_request' | 'friend_accepted' | 'referral_reward';
+
+export interface PlayerNotification {
+  id: string;
+  kind: NotificationKind;
+  actorId?: string;
+  actorName?: string;
+  cosmeticId?: string;
+  amount?: number;
+  createdAt: string;
+  read: boolean;
+}
+
+export interface ReferralState {
+  /** Pseudo du parrain si un code a été saisi. */
+  referrerName?: string;
+  rewarded: boolean;
+  /** Le joueur peut encore saisir un code (aucun code et compte récent). */
+  canEnter: boolean;
+  /** Nombre de filleuls récompensés. */
+  sponsoredRewarded: number;
+  /** Filleuls en cours (code saisi, quêtes pas encore terminées). */
+  sponsoredPending: number;
+}
+
+export interface QuestState {
+  day: string;
+  daily: string[];
+  /** Clés `questId@période` déjà réclamées. */
+  claimed: string[];
+  metrics: Metrics;
 }
 
 export interface PlayerState {
@@ -44,7 +104,45 @@ export interface PlayerState {
   profile: PlayerProfile;
   collection: Record<string, OwnedCard>;
   history: PullRecord[];
-  settings: { sound: boolean; reduceMotion: boolean; language: 'fr' };
+  wishlist: Record<string, string>;
+  notifications: PlayerNotification[];
+  quests: QuestState;
+  referral: ReferralState;
+}
+
+export type Language = 'fr' | 'en';
+export type ThemeSetting = 'auto' | 'light' | 'dark';
+
+export interface Settings {
+  sound: boolean;
+  reduceMotion: boolean;
+  language: Language;
+  theme: ThemeSetting;
+  /** Musique du salon (cosmétique possédé) jouée en fond. */
+  lobbyMusic: string;
+  musicEnabled: boolean;
+}
+
+export interface PublicProfile {
+  id: string;
+  username: string;
+  avatar: string;
+  createdAt: string;
+  boostersOpened: number;
+  streak: number;
+  bestStreak: number;
+  uniqueCards: number;
+  totalCards: number;
+  achievements: number;
+  collection: Record<string, number>;
+  favorites: string[];
+  relation: 'self' | 'friend' | 'incoming' | 'outgoing' | 'none';
+}
+
+export interface UserSummary {
+  id: string;
+  username: string;
+  avatar: string;
 }
 
 export interface ApiResource<T = unknown> {
