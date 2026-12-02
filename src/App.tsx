@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import BoosterDialog, { type OpenResult } from './components/BoosterDialog';
 import CosmeticCard from './components/CosmeticCard';
 import CosmeticModal from './components/CosmeticModal';
+import IncomeWidget from './components/IncomeWidget';
 import AccountSettings from './components/AccountSettings';
 import Icon from './components/Icon';
 import NotificationsMenu from './components/NotificationsMenu';
@@ -253,6 +254,10 @@ export default function App() {
       payload.reward.crowns ? t('streak.rewardCrowns', { day: payload.streak, coins: payload.reward.coins, crowns: payload.reward.crowns }) : t('streak.reward', { day: payload.streak, coins: payload.reward.coins }));
   }
 
+  async function claimIncome() {
+    await playerAction<{ player: PlayerState; coins: number }>('/api/player/income', {}, (payload) => t('income.reward', { coins: formatNumber(payload.coins) }));
+  }
+
   async function claimQuest(questId: string) {
     await playerAction<{ player: PlayerState; reward: { coins: number; crowns: number } }>('/api/player/quests/claim', { questId }, (payload) =>
       [payload.reward.coins ? `+${formatNumber(payload.reward.coins)} ${t('currency.coins')}` : '', payload.reward.crowns ? `+${formatNumber(payload.reward.crowns)} ${t('currency.crowns')}` : ''].filter(Boolean).join(' · '));
@@ -344,6 +349,7 @@ export default function App() {
         <StatCard label={t('currency.crowns')} value={formatNumber(player.profile.crowns)} icon="crowns" detail={t('stats.crownsDetail')} />
       </div>
       <div className="home-lower-grid">
+        <IncomeWidget variant="panel" income={player.income} onClaim={claimIncome} />
         <section className="panel daily-panel"><div className="daily-orb"><Icon name="flame" size={30} /></div><div className="daily-content"><span className="eyebrow">{t('streak.eyebrow')}</span><h3>{t('streak.title', { count: player.profile.streak })}</h3><p>{checkedInToday ? t('streak.comeBack') : t('streak.next', { coins: nextReward.coins })}</p><div className="hero-actions"><button className="button button-primary button-small" disabled={checkedInToday} onClick={() => void claimDailyReward()}>{checkedInToday ? t('streak.done') : t('streak.claim')}</button><button className="text-link" onClick={() => navigate('quests')}>{t('home.allQuests')} →</button></div></div></section>
         <section className="panel progression-panel"><div className="panel-heading"><div><span className="eyebrow">{t('quests.dailyEyebrow')}</span><h3>{t('quests.daily')}</h3></div><span className="panel-icon"><Icon name="quests" size={20} /></span></div>{renderDailyQuestPreview()}<div className="progress-foot"><span>{t('home.questsHint')}</span><button className="text-link" onClick={() => navigate('quests')}>{t('home.seeQuests')} →</button></div></section>
       </div>
@@ -482,6 +488,7 @@ export default function App() {
     </div></div>}
 
     <main className="main-area"><header className="topbar"><div className="breadcrumb"><span>DROPZONE</span><b>/</b>{activeLabel}</div><div className="topbar-actions">
+      <IncomeWidget variant="pill" income={player.income} onClaim={claimIncome} />
       <button className="wallet-button" onClick={() => navigate('quests')} title={t('currency.coins')}><Currency kind="coins" value={player.profile.coins} /></button>
       <button className="wallet-button crowns" onClick={() => navigate('quests')} title={t('currency.crowns')}><Currency kind="crowns" value={player.profile.crowns} /></button>
       <NotificationsMenu notifications={player.notifications} cosmeticsById={cosmeticsById} onCosmetic={setSelectedCosmetic} onUser={openUser} onOpen={() => { apiFetch('/api/player/notifications', { method: 'POST', body: {} }).then(() => setPlayer((current) => ({ ...current, notifications: current.notifications.map((item) => ({ ...item, read: true })) })), () => undefined); }} />

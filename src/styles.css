@@ -335,3 +335,32 @@ button.top-pull{width:100%;border:0;border-bottom:1px solid #ffffff0b;background
   .cosmetic-modal{max-height:calc(100dvh - 20px)}
   .modal-economy{flex-wrap:wrap}
 }
+
+/* Ravitaillement (revenu régulier) */
+.home-lower-grid .income-panel{grid-column:1/-1}
+.income-panel{display:flex;align-items:center;gap:17px;background:radial-gradient(circle at 12% 50%,#78d5ed1f,transparent 38%),linear-gradient(145deg,#1a2433,#161b28)}
+.income-panel.full{border-color:#78d5ed66;box-shadow:0 0 0 1px #78d5ed33,0 0 34px #78d5ed22}
+.income-orb{height:73px;width:73px;flex-shrink:0;border-radius:50%;display:grid;place-items:center;color:#9be7ff;background:radial-gradient(circle,#0f1520 58%,transparent 60%),conic-gradient(#78d5ed calc(var(--tick,0)*360deg),#78d5ed1c 0);box-shadow:0 0 30px #78d5ed1a}
+.income-panel.full .income-orb{animation:income-glow 1.6s ease-in-out infinite}
+.income-content{flex:1;min-width:0}
+.income-content h3{font:800 20px 'Barlow Condensed';margin:4px 0}
+.income-content p{font-size:9px;color:#9aa6b8;line-height:1.6;margin:0 0 10px}
+.income-amount{display:flex;align-items:baseline;gap:8px;margin-bottom:8px}
+.income-amount .currency{font:800 26px 'Barlow Condensed';color:#ffd2a6}
+.income-amount small{font-size:10px;color:#7f8da2;font-weight:700}
+.income-bar{height:6px;border-radius:6px;background:#ffffff0d;overflow:hidden;margin-bottom:8px}
+.income-bar i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,#78d5ed,#ff8c43);transition:width .6s ease}
+.income-timers{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:9px;color:#9aa6b8;font-weight:700;margin-bottom:10px}
+.income-timers b{color:#e8f7ff;font-variant-numeric:tabular-nums}
+.income-timers strong{color:#9be7ff}
+.income-pop{display:inline-block;animation:income-pop .45s ease-out}
+.income-pill{border:1px solid #78d5ed33;background:#78d5ed10;color:#c8f0fb;border-radius:8px;padding:8px 10px;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:800;position:relative;overflow:hidden}
+.income-pill::after{content:'';position:absolute;left:0;bottom:0;height:2px;width:calc(var(--tick,0)*100%);background:#78d5ed}
+.income-pill.ready{border-color:#78d5ed77;background:#78d5ed1c}
+.income-pill.full{animation:income-glow 1.6s ease-in-out infinite}
+.income-pill:disabled{opacity:.6}
+.income-pill-time{font-size:10px;color:#8fb3c2;font-variant-numeric:tabular-nums}
+@keyframes income-pop{0%{transform:scale(1.35);filter:brightness(1.6)}100%{transform:scale(1);filter:none}}
+@keyframes income-glow{0%,100%{box-shadow:0 0 0 #78d5ed00}50%{box-shadow:0 0 18px #78d5ed66}}
+@media(max-width:700px){.income-panel{flex-direction:column;align-items:flex-start}.income-pill{padding:7px 8px;gap:5px}}
+@media(max-width:480px){.income-pill-time{display:none}}

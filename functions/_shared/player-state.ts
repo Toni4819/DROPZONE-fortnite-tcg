@@ -39,6 +39,7 @@ interface MetricsRow {
   boosters_today: number; booster_categories: number; new_cards_today: number; wishlist_today: number;
   wishlist_count: number; gifts_today: number; gifts_sent: number; recycles_today: number; crafts: number;
   coins_earned: number; friends: number; referrals_rewarded: number; quests_claimed: number;
+  last_income: string | null;
 }
 interface ReferralRow { rewarded_at: string | null; referrer_name: string | null; }
 interface SponsoredRow { rewarded: number | null; pending: number | null; }
@@ -148,7 +149,8 @@ export async function loadPlayerState(env: Env, userId: string): Promise<PlayerS
       (SELECT COALESCE(SUM(amount), 0) FROM wallet_transactions WHERE user_id = ?1 AND currency = 'coins' AND amount > 0) AS coins_earned,
       (SELECT COUNT(*) FROM friendships WHERE user_id = ?1) AS friends,
       (SELECT COUNT(*) FROM referrals WHERE referrer_id = ?1 AND rewarded_at IS NOT NULL) AS referrals_rewarded,
-      (SELECT COUNT(*) FROM quest_claims WHERE user_id = ?1) AS quests_claimed`).bind(userId, day),
+      (SELECT COUNT(*) FROM quest_claims WHERE user_id = ?1) AS quests_claimed,
+      (SELECT MAX(created_at) FROM wallet_transactions WHERE user_id = ?1 AND reason = 'income') AS last_income`).bind(userId, day),
     db.prepare(`SELECT r.rewarded_at, p.username AS referrer_name FROM referrals r
       LEFT JOIN player_profiles p ON p.user_id = r.referrer_id WHERE r.referee_id = ?`).bind(userId),
     db.prepare(`SELECT SUM(rewarded_at IS NOT NULL) AS rewarded, SUM(rewarded_at IS NULL) AS pending
@@ -258,5 +260,7 @@ export async function loadPlayerState(env: Env, userId: string): Promise<PlayerS
       sponsoredRewarded: Number(sponsored?.rewarded ?? 0),
       sponsoredPending: Number(sponsored?.pending ?? 0),
     },
+    // Ravitaillement : accumulation depuis la dernière récupération (ou la création du profil).
+    income: { since: m?.last_income || profile.created_at, serverTime: new Date().toISOString() },
   };
 }

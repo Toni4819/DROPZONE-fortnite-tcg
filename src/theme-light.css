@@ -354,3 +354,18 @@
 :root[data-theme=light] .reveal-tag b.wish{background:rgba(228,0,99,0.133);color:rgb(228,0,99)}
 @media(max-width:700px){:root[data-theme=light] .booster-dialog{border:0}
 }
+:root[data-theme=light] .income-panel{background:radial-gradient(circle at 12% 50%,rgba(75,199,231,0.122),transparent 38%),linear-gradient(145deg,rgb(252,252,253),rgb(247,248,250))}
+:root[data-theme=light] .income-panel.full{border-color:rgba(75,199,231,0.4);box-shadow:0 0 0 1px rgba(75,199,231,0.2),0 0 34px rgba(75,199,231,0.133)}
+:root[data-theme=light] .income-orb{color:rgb(2,194,255);background:radial-gradient(circle,rgb(242,244,247) 58%,transparent 60%),conic-gradient(rgb(75,199,231) calc(var(--tick,0)*360deg),rgba(75,199,231,0.11) 0);box-shadow:0 0 30px rgba(75,199,231,0.102)}
+:root[data-theme=light] .income-content p{color:rgb(71,83,101)}
+:root[data-theme=light] .income-amount .currency{color:rgb(255,133,13)}
+:root[data-theme=light] .income-amount small{color:rgb(93,107,128)}
+:root[data-theme=light] .income-bar{background:rgba(26,26,26,0.051)}
+:root[data-theme=light] .income-bar i{background:linear-gradient(90deg,rgb(75,199,231),rgb(255,109,16))}
+:root[data-theme=light] .income-timers{color:rgb(71,83,101)}
+:root[data-theme=light] .income-timers b{color:rgb(20,27,31)}
+:root[data-theme=light] .income-timers strong{color:rgb(2,194,255)}
+:root[data-theme=light] .income-pill{border:1px solid rgba(75,199,231,0.2);background:rgba(75,199,231,0.063);color:rgb(30,203,251)}
+:root[data-theme=light] .income-pill::after{background:rgb(75,199,231)}
+:root[data-theme=light] .income-pill.ready{border-color:rgba(75,199,231,0.467);background:rgba(75,199,231,0.11)}
+:root[data-theme=light] .income-pill-time{color:rgb(110,157,176)}
