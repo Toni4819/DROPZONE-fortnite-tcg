@@ -1,3 +1,13 @@
+/** Nom d'une icône SVG (voir src/components/Icon.tsx). Donnée pure, utilisable côté serveur. */
+export type IconName =
+  | 'home' | 'booster' | 'quests' | 'collection' | 'wishlist' | 'catalogue' | 'community' | 'leaderboard'
+  | 'shop' | 'new' | 'news' | 'map' | 'modes' | 'profile' | 'settings' | 'menu' | 'close' | 'bell' | 'logout'
+  | 'search' | 'grid' | 'list' | 'coins' | 'crowns' | 'flame' | 'arrowRight' | 'arrowLeft' | 'external' | 'refresh'
+  | 'download' | 'heart' | 'heartOff' | 'star' | 'starOff' | 'lock' | 'check' | 'eye' | 'gift' | 'recycle' | 'hammer' | 'play'
+  | 'stop' | 'userPlus' | 'userCheck' | 'sparkle' | 'sparkles' | 'target' | 'unavailable' | 'theme' | 'dice'
+  | 'outfit' | 'backpack' | 'pickaxe' | 'glider' | 'emote' | 'emoji' | 'spray' | 'banner' | 'wrap' | 'loadingscreen'
+  | 'contrail' | 'music' | 'jamtrack' | 'instrument' | 'vehicle' | 'legokit' | 'shoe' | 'sidekick' | 'aura' | 'bean';
+
 export type TcgRarity = 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Exclusive';
 
 /** Catégorie TCG d'un cosmétique : une catégorie = un booster. */
@@ -118,9 +128,6 @@ export interface Settings {
   reduceMotion: boolean;
   language: Language;
   theme: ThemeSetting;
-  /** Musique du salon (cosmétique possédé) jouée en fond. */
-  lobbyMusic: string;
-  musicEnabled: boolean;
 }
 
 export interface PublicProfile {

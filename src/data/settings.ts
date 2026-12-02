@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Language, Settings, ThemeSetting } from '../types';
 
-// Réglages locaux à l'appareil (non stockés en base) : langue, thème, animations, musique.
+// Réglages locaux à l'appareil (non stockés en base) : langue, thème, animations.
 const KEY = 'dropzone_settings_v1';
 const LEGACY_PLAYER_KEY = 'dropzone_player_v1';
 const listeners = new Set<() => void>();
@@ -11,7 +11,7 @@ function browserLanguage(): Language {
 }
 
 function defaults(): Settings {
-  return { sound: true, reduceMotion: false, language: browserLanguage(), theme: 'auto', lobbyMusic: '', musicEnabled: false };
+  return { sound: true, reduceMotion: false, language: browserLanguage(), theme: 'auto' };
 }
 
 function load(): Settings {
@@ -26,8 +26,6 @@ function load(): Settings {
       reduceMotion: parsed.reduceMotion === true,
       language: parsed.language === 'en' || parsed.language === 'fr' ? parsed.language : base.language,
       theme: (['auto', 'light', 'dark'] as ThemeSetting[]).includes(parsed.theme as ThemeSetting) ? parsed.theme as ThemeSetting : 'auto',
-      lobbyMusic: typeof parsed.lobbyMusic === 'string' ? parsed.lobbyMusic.slice(0, 100) : '',
-      musicEnabled: parsed.musicEnabled === true,
     };
   } catch { return base; }
 }

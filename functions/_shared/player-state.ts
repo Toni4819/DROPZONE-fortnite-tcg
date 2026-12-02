@@ -104,14 +104,15 @@ export async function deleteUserData(env: Env, userId: string): Promise<void> {
 export function wishlistHitStatements(env: Env, userId: string, cosmeticIds: string[], guardSql: string, guardParams: unknown[], now: string): D1PreparedStatement[] {
   const ids = [...new Set(cosmeticIds)];
   if (!ids.length) return [];
-  const placeholders = ids.map(() => '?').join(', ');
+  // Liste passée en un seul paramètre JSON : D1 limite le nombre de paramètres liés par requête (100).
+  const list = JSON.stringify(ids);
   return [
     env.DB.prepare(`INSERT INTO notifications (id, user_id, kind, cosmetic_id, created_at)
       SELECT lower(hex(randomblob(16))), w.user_id, 'wishlist_hit', w.cosmetic_id, ?
-      FROM wishlist w WHERE w.user_id = ? AND w.cosmetic_id IN (${placeholders}) AND ${guardSql}`)
-      .bind(now, userId, ...ids, ...guardParams),
-    env.DB.prepare(`DELETE FROM wishlist WHERE user_id = ? AND cosmetic_id IN (${placeholders}) AND ${guardSql}`)
-      .bind(userId, ...ids, ...guardParams),
+      FROM wishlist w WHERE w.user_id = ? AND w.cosmetic_id IN (SELECT value FROM json_each(?)) AND ${guardSql}`)
+      .bind(now, userId, list, ...guardParams),
+    env.DB.prepare(`DELETE FROM wishlist WHERE user_id = ? AND cosmetic_id IN (SELECT value FROM json_each(?)) AND ${guardSql}`)
+      .bind(userId, list, ...guardParams),
   ];
 }
 

@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { CategoryKey, Cosmetic, PublicProfile, UserSummary } from '../types';
 import { BOOSTERS } from '../data/boosters';
+import { normaliseSearch, searchScore, type SearchEntry } from '../data/search';
 import { apiFetch, errorMessage } from '../data/server';
 import { useI18n } from '../i18n';
 import CosmeticCard from './CosmeticCard';
+import Icon from './Icon';
 import { Avatar, EmptyNotice, PageHeading, StatCard } from './ui';
 
 type FriendAction = 'request' | 'accept' | 'decline' | 'remove';
@@ -76,14 +78,14 @@ export function CommunityPage({ myId, onUser, notify, onChanged }: CommunityProp
   return <>
     <PageHeading eyebrow={t('community.eyebrow')} title={t('community.title')} description={t('community.description')} />
     <section className="panel">
-      <label className="search-box wide"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('community.searchPlaceholder')} maxLength={36} /></label>
+      <label className="search-box wide"><Icon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('community.searchPlaceholder')} maxLength={36} /></label>
       {showResults && <div className="user-list">{results.users.length ? results.users.map((user) => userRow(user, user.id === myId
         ? <span className="muted-count">{t('community.you')}</span>
         : relation(user.id) === 'none' ? <button className="button button-ghost button-small" onClick={() => void act('request', user.id, t('community.requestSent'))}>{t('community.add')}</button>
           : <span className="muted-count">{t(`community.relation.${relation(user.id)}`)}</span>)) : <p className="muted-copy">{t('community.noResult')}</p>}</div>}
     </section>
 
-    {friendsError && <EmptyNotice icon="◌" title={t('api.unavailable')} text={friendsError} />}
+    {friendsError && <EmptyNotice icon="unavailable" title={t('api.unavailable')} text={friendsError} />}
     {friends && <>
       {friends.incoming.length > 0 && <>
         <div className="section-heading"><div><span className="eyebrow">{t('community.incomingEyebrow')}</span><h2>{t('community.incoming')}</h2></div></div>
@@ -130,7 +132,7 @@ export function LeaderboardPage({ myId, onUser }: { myId: string; onUser: (userI
     <div className="tab-row">{boards.map((item) => <button key={item} className={board === item ? 'active' : ''} onClick={() => setBoard(item)}>{t(`leaderboard.${item}`)}</button>)}</div>
     {current?.payload?.me && <div className="leader-me panel"><span>{t('leaderboard.yourRank')}</span><strong>#{formatNumber(current.payload.me.rank)}</strong><small>{formatNumber(current.payload.me.value)} {t(`leaderboard.unit.${board}`)}</small></div>}
     {!current ? <p className="muted-copy">{t('common.loading')}</p>
-      : current.error ? <EmptyNotice icon="◌" title={t('api.unavailable')} text={current.error} />
+      : current.error ? <EmptyNotice icon="unavailable" title={t('api.unavailable')} text={current.error} />
         : <section className="panel leader-list">{current.payload?.entries.map((entry, index) => <button type="button" key={entry.id} className={`leader-row ${entry.id === myId ? 'mine' : ''} ${index < 3 ? `top-${index + 1}` : ''}`} onClick={() => onUser(entry.id)}>
           <span className="leader-rank">{index + 1}</span><Avatar name={entry.username} src={entry.avatar} size="sm" /><strong>{entry.username}</strong><b>{formatNumber(Number(entry.value))}</b><small>{t(`leaderboard.unit.${board}`)}</small>
         </button>)}</section>}
@@ -140,13 +142,14 @@ export function LeaderboardPage({ myId, onUser }: { myId: string; onUser: (userI
 interface ProfileProps {
   userId: string;
   cosmeticsById: Map<string, Cosmetic>;
+  searchIndex: Map<string, SearchEntry>;
   catalogueSize: number;
   onCosmetic: (cosmetic: Cosmetic) => void;
   onBack: () => void;
   notify: (message: string) => void;
 }
 
-export function PublicProfilePage({ userId, cosmeticsById, catalogueSize, onCosmetic, onBack, notify }: ProfileProps) {
+export function PublicProfilePage({ userId, cosmeticsById, searchIndex, catalogueSize, onCosmetic, onBack, notify }: ProfileProps) {
   const { t, formatNumber, formatDate } = useI18n();
   const [state, setState] = useState<{ id: string; profile?: PublicProfile; error?: string; version: number } | null>(null);
   const [version, setVersion] = useState(0);
@@ -166,13 +169,14 @@ export function PublicProfilePage({ userId, cosmeticsById, catalogueSize, onCosm
   const profile = state?.id === userId ? state.profile : undefined;
   const cards = useMemo(() => {
     if (!profile) return [];
-    const term = query.trim().toLocaleLowerCase();
+    const term = normaliseSearch(query);
+    const score = (item: Cosmetic) => { const entry = searchIndex.get(item.id); return entry ? searchScore(entry, term) : 0; };
     return Object.keys(profile.collection)
       .map((id) => cosmeticsById.get(id))
       .filter((item): item is Cosmetic => Boolean(item))
-      .filter((item) => (category === 'all' || item.category === category) && (!term || item.name.toLocaleLowerCase().includes(term)))
-      .sort((a, b) => Number(profile.favorites.includes(b.id)) - Number(profile.favorites.includes(a.id)) || a.name.localeCompare(b.name));
-  }, [profile, cosmeticsById, category, query]);
+      .filter((item) => (category === 'all' || item.category === category) && (!term || score(item) > 0))
+      .sort((a, b) => (term ? score(b) - score(a) : 0) || Number(profile.favorites.includes(b.id)) - Number(profile.favorites.includes(a.id)) || a.name.localeCompare(b.name));
+  }, [profile, cosmeticsById, searchIndex, category, query]);
 
   const pageKey = `${userId}|${category}|${query}`;
   const page = pageState.key === pageKey ? pageState.page : 1;
@@ -184,11 +188,11 @@ export function PublicProfilePage({ userId, cosmeticsById, catalogueSize, onCosm
     catch (error) { notify(errorMessage(error, t('error.generic'))); }
   }
 
-  if (state?.id === userId && state.error) return <><button className="text-link back-link" onClick={onBack}>← {t('common.back')}</button><EmptyNotice icon="◌" title={t('api.unavailable')} text={state.error} /></>;
+  if (state?.id === userId && state.error) return <><button className="text-link back-link" onClick={onBack}>← {t('common.back')}</button><EmptyNotice icon="unavailable" title={t('api.unavailable')} text={state.error} /></>;
   if (!profile) return <p className="muted-copy">{t('common.loading')}</p>;
 
   const relationButton = profile.relation === 'self' ? null
-    : profile.relation === 'friend' ? <span className="relation-pill">✓ {t('community.relation.friend')}</span>
+    : profile.relation === 'friend' ? <span className="relation-pill"><Icon name="check" size={13} /> {t('community.relation.friend')}</span>
       : profile.relation === 'incoming' ? <button className="button button-primary button-small" onClick={() => void act('accept', t('community.accepted'))}>{t('community.accept')}</button>
         : profile.relation === 'outgoing' ? <span className="relation-pill">{t('community.relation.outgoing')}</span>
           : <button className="button button-primary button-small" onClick={() => void act('request', t('community.requestSent'))}>{t('community.add')}</button>;
@@ -201,18 +205,18 @@ export function PublicProfilePage({ userId, cosmeticsById, catalogueSize, onCosm
       <div className="profile-wallet">{relationButton}</div>
     </section>
     <div className="stat-grid profile-stats">
-      <StatCard label={t('stats.unique')} value={formatNumber(profile.uniqueCards)} icon="✦" detail={catalogueSize ? `${(profile.uniqueCards / catalogueSize * 100).toFixed(1)} %` : ''} />
-      <StatCard label={t('stats.total')} value={formatNumber(profile.totalCards)} icon="▤" detail={t('stats.totalDetail')} />
-      <StatCard label={t('stats.boosters')} value={formatNumber(profile.boostersOpened)} icon="▣" detail={t('stats.boostersDetail')} />
-      <StatCard label={t('stats.streak')} value={`🔥 ${formatNumber(profile.streak)}`} icon="◉" detail={t('stats.bestStreak', { count: profile.bestStreak })} />
+      <StatCard label={t('stats.unique')} value={formatNumber(profile.uniqueCards)} icon="sparkles" detail={catalogueSize ? `${(profile.uniqueCards / catalogueSize * 100).toFixed(1)} %` : ''} />
+      <StatCard label={t('stats.total')} value={formatNumber(profile.totalCards)} icon="collection" detail={t('stats.totalDetail')} />
+      <StatCard label={t('stats.boosters')} value={formatNumber(profile.boostersOpened)} icon="booster" detail={t('stats.boostersDetail')} />
+      <StatCard label={t('stats.streak')} value={formatNumber(profile.streak)} icon="flame" detail={t('stats.bestStreak', { count: profile.bestStreak })} />
     </div>
     <div className="section-heading"><div><span className="eyebrow">{t('locker.eyebrow')}</span><h2>{t('locker.title', { name: profile.username })}</h2></div><span className="muted-count">{t('stats.achievementsCount', { count: profile.achievements })}</span></div>
     <div className="filter-bar">
-      <label className="search-box"><span>⌕</span><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('catalog.search')} /></label>
+      <label className="search-box"><Icon name="search" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('catalog.search')} /></label>
       <select value={category} onChange={(event) => setCategory(event.target.value as CategoryKey | 'all')}><option value="all">{t('catalog.allCategories')}</option>{BOOSTERS.map((booster) => <option key={booster.id} value={booster.id}>{t(`cat.${booster.id}`)}</option>)}</select>
     </div>
     {cards.length ? <div className="card-grid">{cards.slice((page - 1) * pageSize, page * pageSize).map((cosmetic, index) => <CosmeticCard key={cosmetic.id} cosmetic={cosmetic} count={profile.collection[cosmetic.id]} favorite={profile.favorites.includes(cosmetic.id)} index={index} onClick={() => onCosmetic(cosmetic)} />)}</div>
-      : <EmptyNotice icon="▤" title={t('locker.empty')} text={t('locker.emptyText')} />}
+      : <EmptyNotice icon="collection" title={t('locker.empty')} text={t('locker.emptyText')} />}
     {cards.length > pageSize && <div className="pagination"><button disabled={page <= 1} onClick={() => setPageState({ key: pageKey, page: page - 1 })}>← {t('catalog.prev')}</button><span>{t('catalog.page', { page, total: totalPages })}</span><button disabled={page >= totalPages} onClick={() => setPageState({ key: pageKey, page: page + 1 })}>{t('catalog.next')} →</button></div>}
   </>;
 }
