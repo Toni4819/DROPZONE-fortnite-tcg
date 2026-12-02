@@ -4,7 +4,7 @@ export type IconName =
   | 'shop' | 'new' | 'news' | 'map' | 'modes' | 'profile' | 'settings' | 'menu' | 'close' | 'bell' | 'logout'
   | 'search' | 'grid' | 'list' | 'coins' | 'crowns' | 'flame' | 'arrowRight' | 'arrowLeft' | 'external' | 'refresh'
   | 'download' | 'heart' | 'heartOff' | 'star' | 'starOff' | 'lock' | 'check' | 'eye' | 'gift' | 'recycle' | 'hammer' | 'play'
-  | 'stop' | 'userPlus' | 'userCheck' | 'sparkle' | 'sparkles' | 'target' | 'unavailable' | 'theme' | 'dice'
+  | 'stop' | 'userPlus' | 'userCheck' | 'sparkle' | 'sparkles' | 'target' | 'unavailable' | 'theme' | 'dice' | 'timer'
   | 'outfit' | 'backpack' | 'pickaxe' | 'glider' | 'emote' | 'emoji' | 'spray' | 'banner' | 'wrap' | 'loadingscreen'
   | 'contrail' | 'music' | 'jamtrack' | 'instrument' | 'vehicle' | 'legokit' | 'shoe' | 'sidekick' | 'aura' | 'bean';
 
@@ -109,6 +109,13 @@ export interface QuestState {
   metrics: Metrics;
 }
 
+export interface IncomeState {
+  /** Début de l'accumulation : dernière récupération, ou création du profil. */
+  since: string;
+  /** Heure du serveur au moment de la réponse (corrige le décalage d'horloge du client). */
+  serverTime: string;
+}
+
 export interface PlayerState {
   schemaVersion: number;
   profile: PlayerProfile;
@@ -118,6 +125,7 @@ export interface PlayerState {
   notifications: PlayerNotification[];
   quests: QuestState;
   referral: ReferralState;
+  income: IncomeState;
 }
 
 export type Language = 'fr' | 'en';

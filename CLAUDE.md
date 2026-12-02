@@ -48,6 +48,7 @@ src/
     SocialPages.tsx             CommunityPage (recherche + amis), LeaderboardPage, PublicProfilePage (casier)
     AccountSettings.tsx         Pseudo/avatar, e-mail, mot de passe, parrainage, suppression du compte
     NotificationsMenu.tsx       Cloche + liste des notifications
+    IncomeWidget.tsx            Ravitaillement : compteur en direct (accueil + barre du haut), minuteur propre au composant
     BoosterDialog.tsx           Popup booster : contenu, ouverture x1/x5/x10/Tout, révélation booster par booster
     Icon.tsx                    Icônes SVG (lucide-react) : jamais d'emoji ni de glyphe Unicode comme icône
     ui.tsx                      PageHeading, StatCard, SettingToggle, Segmented, ApiEmpty, Avatar, Currency, EmptyNotice
@@ -75,7 +76,7 @@ functions/
   _shared/catalog.ts            Catalogue serveur (id → catégorie, cache isolate 10 min), secureRandom()
   api/auth/[[path]].ts          Catch-all /api/auth/* → Better Auth
   api/player.ts                 GET  /api/player
-  api/player/*.ts               open-booster, daily-reward, favorite, profile, reset, wishlist, recycle, craft,
+  api/player/*.ts               open-booster, daily-reward, income, favorite, profile, reset, wishlist, recycle, craft,
                                 referral, notifications, quests/claim
   api/social/*.ts               friends (GET/POST), gift, search, user, leaderboard
 ```
@@ -162,6 +163,7 @@ Pas de tests automatisés pour l'instant.
 | `GET /api/player` | `ensureProfile()` puis `{ player, account: { id, email } }`. `player` inclut collection, historique (100), wishlist, notifications (40), quêtes (`daily`, `claimed`, `metrics`) et parrainage. |
 | `POST /api/player/open-booster` | `{ boosterId, count? }` (catégorie, 1 à `MAX_MULTI_OPEN`, défaut 1). Pool = cartes de la catégorie (catalogue serveur), cotes `BOOSTER_ODDS`, `crypto.getRandomValues`. Batch atomique à nombre d'instructions constant (listes en JSON via `json_each`, garde `EXISTS` sur la transaction de débit), une ligne d'historique par booster. Réponse `{ results, packs, wishlistHits, player }`. `409` si Éclats insuffisants. |
 | `POST /api/player/daily-reward` | Série quotidienne (UTC) : `streak + 1` si la veille a été validée, sinon 1. Récompense `streakReward()` (cycle de 7 jours, J7 = Couronnes). Concurrence optimiste (`WHERE last_daily_reward IS ?`). `409` si déjà validée. |
+| `POST /api/player/income` | Ravitaillement : `INCOME` (`economy.ts`), Éclats accumulés depuis la dernière récupération (`wallet_transactions.reason = 'income'`, ou création du profil), plafonnés. Aucun paramètre : le serveur recalcule. Garde `NOT EXISTS` (aucune récupération depuis la lecture) puis crédit avec garde `EXISTS`. `409 income_not_ready` si rien à récupérer. |
 | `POST /api/player/quests/claim` | `{ questId }`. Progression recalculée par `loadPlayerState()` ; quête du jour seulement si assignée aujourd'hui. `INSERT OR IGNORE quest_claims` puis crédit chaîné. Déclenche aussi la récompense de parrainage. |
 | `POST /api/player/wishlist` | `{ cosmeticId, wished }`. Carte existante, non possédée, 100 max. |
 | `POST /api/player/recycle` | Garde 1 exemplaire, crédite `RECYCLE_VALUE[rareté] × doublons` Couronnes. |
@@ -182,7 +184,7 @@ Pas de tests automatisés pour l'instant.
 1. **Chaîne `changes() > 0`** : chaque instruction ne s'exécute que si la précédente a modifié une ligne (ex. débit conditionnel `WHERE coins >= price`, puis journal). Réordonner casse la chaîne.
 2. **Garde `EXISTS (… id = ?)`** : les écritures suivantes vérifient l'existence d'une ligne créée plus haut dans le batch avec un identifiant connu (historique du booster, cadeau, transaction de fabrication, `quest_claims`, `referrals.reward_id`). Utile quand la chaîne `changes()` serait rompue par une instruction intermédiaire.
 
-**Économie** (`src/data/economy.ts`, `quests.ts`) : les Éclats ne s'obtiennent **que** par la série quotidienne, les quêtes, les missions et le parrainage (1200 au départ). Les Couronnes viennent des succès, de certaines missions, du 7e jour de série, du parrainage et du recyclage ; elles servent à fabriquer une carte précise. Chaque mouvement est journalisé dans `wallet_transactions` (`currency` = `coins` | `crowns`).
+**Économie** (`src/data/economy.ts`, `quests.ts`) : les Éclats ne s'obtiennent **que** par la série quotidienne, le ravitaillement (revenu régulier, compteur en direct dans `IncomeWidget.tsx`), les quêtes, les missions et le parrainage (1200 au départ). Les Couronnes viennent des succès, de certaines missions, du 7e jour de série, du parrainage et du recyclage ; elles servent à fabriquer une carte précise. Chaque mouvement est journalisé dans `wallet_transactions` (`currency` = `coins` | `crowns`).
 
 **Parrainage** : quand le filleul atteint `REFERRAL.questsRequired` (5) quêtes réclamées, le filleul et le parrain reçoivent chacun 500 Éclats + 25 Couronnes, une seule fois par filleul, au plus 10 filleuls récompensés par parrain.
 
@@ -215,7 +217,7 @@ Schéma : `migrations/0001_init.sql` (tables Better Auth) puis `migrations/0002_
 | `player_profiles` | Profil, soldes, série | PK `user_id`, `username` UNIQUE `COLLATE NOCASE`, `coins ≥ 0` (1200), `crowns ≥ 0`, `streak`, `best_streak`, `last_daily_reward`, `referral_code` UNIQUE |
 | `player_inventory` | Cartes possédées | PK (`user_id`, `cosmetic_id`), `count ≥ 1`, `favorite ∈ {0,1}` |
 | `booster_history` | Ouvertures | `booster_id` = catégorie, `cards_json` = `[{cosmeticId, rarity}]` |
-| `wallet_transactions` | Journal des deux monnaies | `currency` ∈ (`coins`, `crowns`), `amount` signé, `reason` (`daily_reward`, `booster:<cat>`, `quest:<id>`, `referral`, `recycle:<id>`, `craft:<id>`) |
+| `wallet_transactions` | Journal des deux monnaies | `currency` ∈ (`coins`, `crowns`), `amount` signé, `reason` (`daily_reward`, `income`, `booster:<cat>`, `quest:<id>`, `referral`, `recycle:<id>`, `craft:<id>`) |
 | `wishlist` | Cartes recherchées | PK (`user_id`, `cosmetic_id`) |
 | `notifications` | `wishlist_hit`, `gift_received`, `friend_request`, `friend_accepted`, `referral_reward` | `actor_id` FK `ON DELETE SET NULL`, `read_at` |
 | `quest_claims` | Quêtes réclamées | PK (`user_id`, `quest_id`, `period`) ; `period` = date UTC ou `once` |

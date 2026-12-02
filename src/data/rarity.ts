@@ -3,13 +3,13 @@ import type { Cosmetic, TcgRarity } from '../types';
 export const RARITIES: TcgRarity[] = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary', 'Mythic', 'Exclusive'];
 
 export const RARITY_META: Record<TcgRarity, { label: string; color: string; weight: number }> = {
-  Common: { label: 'Commun', color: '#91a0b7', weight: 50 },
+  Common: { label: 'Commun', color: '#91a0b7', weight: 60 },
   Uncommon: { label: 'Peu commun', color: '#53c78a', weight: 25 },
-  Rare: { label: 'Rare', color: '#54a9ff', weight: 14 },
-  Epic: { label: 'Épique', color: '#b67aff', weight: 7 },
-  Legendary: { label: 'Légendaire', color: '#ffb34e', weight: 3 },
-  Mythic: { label: 'Mythique', color: '#ff6b73', weight: 0.8 },
-  Exclusive: { label: 'Exclusif', color: '#f4e58a', weight: 0.2 },
+  Rare: { label: 'Rare', color: '#54a9ff', weight: 10 },
+  Epic: { label: 'Épique', color: '#b67aff', weight: 3.6 },
+  Legendary: { label: 'Légendaire', color: '#ffb34e', weight: 1.1 },
+  Mythic: { label: 'Mythique', color: '#ff6b73', weight: 0.25 },
+  Exclusive: { label: 'Exclusif', color: '#f4e58a', weight: 0.05 },
 };
 
 // Attribution stable : un cosmétique garde la même rareté TCG dans toutes les ouvertures.
@@ -33,7 +33,7 @@ export function getTcgRarity(cosmetic: Cosmetic): TcgRarity {
 
 // Cotes uniques : tous les boosters ont la même répartition (total = 100).
 export const BOOSTER_ODDS: Partial<Record<TcgRarity, number>> = {
-  Common: 50, Uncommon: 26, Rare: 14, Epic: 6.5, Legendary: 2.8, Mythic: 0.55, Exclusive: 0.15,
+  Common: 60, Uncommon: 25, Rare: 10, Epic: 3.6, Legendary: 1.1, Mythic: 0.25, Exclusive: 0.05,
 };
 
 export function chooseRarity(odds: Partial<Record<TcgRarity, number>>): TcgRarity {

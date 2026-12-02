@@ -228,6 +228,18 @@ const fr = {
   'streak.reward': 'Jour {day} validé : +{coins} Éclats',
   'streak.rewardCrowns': 'Jour {day} validé : +{coins} Éclats · +{crowns} Couronnes',
 
+  // Ravitaillement (revenu régulier)
+  'income.eyebrow': 'RAVITAILLEMENT',
+  'income.title': 'Éclats en approche',
+  'income.text': '+{coins} Éclats toutes les {minutes} min, jusqu’à {max} Éclats. Reviens avant que la réserve soit pleine !',
+  'income.next': 'Prochain palier dans',
+  'income.fullIn': 'Plein dans {time}',
+  'income.full': 'Réserve pleine : récupère-la !',
+  'income.claim': 'Récupérer {coins}',
+  'income.empty': 'En chargement…',
+  'income.reward': 'Ravitaillement : +{coins} Éclats',
+  'income.ready': 'Ravitaillement prêt',
+
   // Quêtes
   'quests.eyebrow': 'OBJECTIFS & RÉCOMPENSES',
   'quests.title': 'Quêtes',
@@ -748,6 +760,18 @@ const en: Record<MessageKey, string> = {
   'streak.comeBack': 'Come back tomorrow to extend your streak.',
   'streak.reward': 'Day {day} checked in: +{coins} Shards',
   'streak.rewardCrowns': 'Day {day} checked in: +{coins} Shards · +{crowns} Crowns',
+
+  // Supply drop (regular income)
+  'income.eyebrow': 'SUPPLY DROP',
+  'income.title': 'Shards incoming',
+  'income.text': '+{coins} Shards every {minutes} min, up to {max} Shards. Come back before the stash is full!',
+  'income.next': 'Next tick in',
+  'income.fullIn': 'Full in {time}',
+  'income.full': 'Stash full: claim it!',
+  'income.claim': 'Claim {coins}',
+  'income.empty': 'Charging…',
+  'income.reward': 'Supply drop: +{coins} Shards',
+  'income.ready': 'Supply drop ready',
 
   'quests.eyebrow': 'GOALS & REWARDS',
   'quests.title': 'Quests',
