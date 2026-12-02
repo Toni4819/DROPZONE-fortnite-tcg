@@ -28,8 +28,8 @@ export function streakReward(streakDay: number): { coins: number; crowns: number
  */
 export const INCOME = {
   intervalMinutes: 10,
-  coinsPerTick: 5,
-  /** Plafond : 48 paliers = 8 h = 240 Éclats. */
+  coinsPerTick: 10,
+  /** Plafond : 48 paliers = 8 h = 480 Éclats. */
   maxTicks: 48,
 };
 
