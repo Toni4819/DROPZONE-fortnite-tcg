@@ -3,6 +3,7 @@ import type { PlayerState } from '../types';
 import { REFERRAL, STREAK_REWARDS } from '../data/economy';
 import { ACHIEVEMENTS, claimKey, DAILY_QUESTS, isQuestComplete, MISSIONS, questProgress, type QuestDefinition } from '../data/quests';
 import { useI18n, type MessageKey } from '../i18n';
+import Icon from './Icon';
 import { Currency, PageHeading } from './ui';
 
 interface Props {
@@ -74,7 +75,7 @@ export default function QuestsPage({ player, onClaim, onCheckin }: Props) {
 
     <section className="panel streak-panel">
       <div className="streak-head">
-        <div className="streak-flame">🔥<strong>{formatNumber(player.profile.streak)}</strong></div>
+        <div className="streak-flame"><Icon name="flame" size={22} /><strong>{formatNumber(player.profile.streak)}</strong></div>
         <div><span className="eyebrow">{t('streak.eyebrow')}</span><h3>{t('streak.title', { count: player.profile.streak })}</h3><p>{t('streak.text', { best: player.profile.bestStreak })}</p></div>
         <button className="button button-primary" disabled={checkedIn || busy === 'checkin'} onClick={() => void run('checkin', onCheckin)}>{checkedIn ? t('streak.done') : t('streak.claim')}</button>
       </div>

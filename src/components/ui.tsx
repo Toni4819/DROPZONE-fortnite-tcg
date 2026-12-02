@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react';
-import type { EndpointState } from '../types';
+import type { EndpointState, IconName } from '../types';
+import Icon from './Icon';
 import { useI18n } from '../i18n';
 
 export function PageHeading({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return <div className="page-heading"><div><span className="eyebrow">{eyebrow}</span><h1>{title}</h1><p>{description}</p></div>{action}</div>;
 }
 
-export function StatCard({ label, value, icon, detail, accent }: { label: string; value: string; icon: string; detail: string; accent?: boolean }) {
-  return <div className={`stat-card ${accent ? 'stat-accent' : ''}`}><div className="stat-top"><span>{label}</span><i>{icon}</i></div><strong>{value}</strong><small>{detail}</small></div>;
+export function StatCard({ label, value, icon, detail, accent }: { label: string; value: string; icon: IconName; detail: string; accent?: boolean }) {
+  return <div className={`stat-card ${accent ? 'stat-accent' : ''}`}><div className="stat-top"><span>{label}</span><Icon name={icon} size={16} /></div><strong>{value}</strong><small>{detail}</small></div>;
 }
 
 export function SettingToggle({ label, description, checked, onChange }: { label: string; description: string; checked: boolean; onChange: (value: boolean) => void }) {
@@ -21,7 +22,7 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
 export function ApiEmpty({ endpoint, states }: { endpoint: string; states: Record<string, EndpointState> }) {
   const { t } = useI18n();
   const state = states[endpoint];
-  return <div className="empty-state api-empty"><span>◌</span><h3>{state?.loading ? t('api.loading') : t('api.unavailable')}</h3><p>{state?.error || t('api.unavailableDetail')}</p></div>;
+  return <div className="empty-state api-empty"><span><Icon name="unavailable" size={30} /></span><h3>{state?.loading ? t('api.loading') : t('api.unavailable')}</h3><p>{state?.error || t('api.unavailableDetail')}</p></div>;
 }
 
 export function Avatar({ name, src, size = 'md' }: { name: string; src?: string; size?: 'sm' | 'md' | 'lg' }) {
@@ -32,9 +33,9 @@ export function Avatar({ name, src, size = 'md' }: { name: string; src?: string;
 export function Currency({ kind, value, signed }: { kind: 'coins' | 'crowns'; value: string | number; signed?: boolean }) {
   const { t, formatNumber } = useI18n();
   const text = typeof value === 'number' ? `${signed && value > 0 ? '+' : ''}${formatNumber(value)}` : value;
-  return <span className={`currency currency-${kind}`} title={t(kind === 'coins' ? 'currency.coins' : 'currency.crowns')}><i>{kind === 'coins' ? '◆' : '♛'}</i>{text}</span>;
+  return <span className={`currency currency-${kind}`} title={t(kind === 'coins' ? 'currency.coins' : 'currency.crowns')}><Icon name={kind} size={14} />{text}</span>;
 }
 
-export function EmptyNotice({ icon, title, text, action }: { icon: string; title: string; text: string; action?: ReactNode }) {
-  return <div className="notice-panel"><span>{icon}</span><div><strong>{title}</strong><p>{text}</p></div>{action}</div>;
+export function EmptyNotice({ icon, title, text, action }: { icon: IconName; title: string; text: string; action?: ReactNode }) {
+  return <div className="notice-panel"><span><Icon name={icon} size={22} /></span><div><strong>{title}</strong><p>{text}</p></div>{action}</div>;
 }

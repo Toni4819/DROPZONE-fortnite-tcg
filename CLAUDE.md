@@ -10,7 +10,7 @@ DROPZONE est un jeu de collection de cartes (TCG) **non officiel**, construit au
 
 | Couche | Technologie (versions installées) |
 |---|---|
-| Frontend | React 19.3 + TypeScript 6.0 + Vite 8 (@vitejs/plugin-react 6), SPA sans routeur |
+| Frontend | React 19.3 + TypeScript 6.0 + Vite 8 (@vitejs/plugin-react 6), SPA sans routeur, icônes lucide-react |
 | Qualité | `tsc -b` (3 projets : app, functions, node) + ESLint 10 (typescript-eslint, react-hooks 7, react-refresh) |
 | Hébergement | Cloudflare Pages (projet `dropzone-fortnite-tcg`) |
 | Backend | Cloudflare Pages Functions (`functions/`) |
@@ -43,23 +43,25 @@ src/
   components/
     AuthGate.tsx                Connexion/inscription (pseudo, code de parrainage, ?ref=CODE)
     CosmeticCard.tsx            Carte (repli d'image si une URL échoue)
-    CosmeticModal.tsx           Détail : favori, wishlist, recyclage, fabrication, cadeau, vidéo, musique
+    CosmeticModal.tsx           Détail : favori, wishlist, recyclage, fabrication, cadeau, vidéo
     QuestsPage.tsx              Série quotidienne, quêtes du jour, missions, succès, parrainage
     SocialPages.tsx             CommunityPage (recherche + amis), LeaderboardPage, PublicProfilePage (casier)
     AccountSettings.tsx         Pseudo/avatar, e-mail, mot de passe, parrainage, suppression du compte
     NotificationsMenu.tsx       Cloche + liste des notifications
-    MusicPlayer.tsx             Musique du salon (lecteur YouTube visible)
+    BoosterDialog.tsx           Popup booster : contenu, ouverture x1/x5/x10/Tout, révélation booster par booster
+    Icon.tsx                    Icônes SVG (lucide-react) : jamais d'emoji ni de glyphe Unicode comme icône
     ui.tsx                      PageHeading, StatCard, SettingToggle, Segmented, ApiEmpty, Avatar, Currency, EmptyNotice
   data/
     catalog.ts                  normaliseCatalog() : /v2/cosmetics → cartes + catégorie (PARTAGÉ)
-    boosters.ts                 20 boosters, un par catégorie, même prix (PARTAGÉ)
+    boosters.ts                 20 boosters, un par catégorie, même prix, MAX_MULTI_OPEN (PARTAGÉ)
+    search.ts                   Recherche normalisée (accents, ponctuation, mots dans le désordre, pertinence)
     rarity.ts                   Raretés TCG, getTcgRarityById(), BOOSTER_ODDS unique (PARTAGÉ)
     economy.ts                  Récompenses de série, recyclage, fabrication, limites, parrainage (PARTAGÉ)
     quests.ts                   Quêtes du jour, missions, succès, dailyQuestIds() (PARTAGÉ)
     cosmetics.ts                categoryOf() / imagesOf() / imageOf()
     api.ts                      Client Fortnite-API (cache mémoire + localStorage, par langue)
     server.ts                   apiFetch() vers /api/* (cookies, Accept-Language, erreurs { error, code })
-    settings.ts                 Réglages locaux (langue, thème, animations, musique) + useSettings()
+    settings.ts                 Réglages locaux (langue, thème, animations) + useSettings()
     auth-client.ts              createAuthClient() + traduction des erreurs Better Auth
     notifications.ts            Texte d'une notification
     media.ts                    URL d'intégration YouTube
@@ -128,12 +130,15 @@ Pas de tests automatisés pour l'instant.
 - **Pas de routeur** : la navigation passe par `activePage` (type `Page` dans `App.tsx`) et `NAV_GROUPS`. La page `player` affiche le profil public d'un autre joueur (`viewedUser`).
 - **Pas de librairie d'état** : `useState`/`useCallback`/`useMemo` dans `App`. Les pages simples sont des **fonctions de rendu** (`renderHomePage()`, …) appelées directement — jamais `<HomePage />` déclaré dans `App` (le composant serait recréé à chaque rendu et les champs perdraient le focus). Les pages avec un état propre sont des composants dans `src/components/`.
 - **i18n** : toute chaîne visible passe par `t('clé')` (`useI18n()`). Ajouter une clé dans `fr` **et** `en` de `messages.ts` (TypeScript refuse une clé manquante). Les catégories (`cat.<clé>`), raretés (`rarity.<Rareté>`), quêtes (`quest.<id>`) et familles de succès (`ach.<groupe>`) sont traduites par clé.
-- **Réglages** (`settings.ts`, `localStorage` `dropzone_settings_v1`, jamais en D1) : langue, thème `auto|light|dark` (appliqué via `data-theme` sur `<html>`), animations réduites, son, musique du salon. Le script inline de `index.html` applique le thème avant le chargement.
+- **Réglages** (`settings.ts`, `localStorage` `dropzone_settings_v1`, jamais en D1) : langue, thème `auto|light|dark` (appliqué via `data-theme` sur `<html>`), animations réduites, son. Le script inline de `index.html` applique le thème avant le chargement.
 - **Thème clair** : `styles.css` est le thème sombre de référence. `theme-light.css` est **généré** : chaque déclaration de couleur est recopiée sous `:root[data-theme=light]` avec des couleurs converties. Après une modification de `styles.css`, lancer `npm run theme:light`.
 - **État joueur** : la source de vérité est le serveur (`GET /api/player` via `apiFetch`). Chaque action renvoie l'état complet, appliqué par `receivePlayer()`, qui annonce aussi les nouvelles notifications non lues (toast). Actualisation automatique : état joueur toutes les 90 s (onglet visible), données Fortnite toutes les 15 min.
 - Règle `react-hooks/set-state-in-effect` : ne jamais appeler `setState` de façon synchrone dans un `useEffect` ; le faire dans les callbacks `.then`.
 - **Données Fortnite** (`fetchAppData(language)`) : 7 endpoints (`/v2/cosmetics`, `/v2/cosmetics/new`, `shop`, `news`, `playlists`, `banners`, `map`) dans la langue de l'utilisateur. `/v2/cosmetics` contient déjà toutes les familles. Les cartes passent par `normaliseCatalog()` (comme côté serveur) : entrées sans nom réel (`"null"`, `"TBD"`) ou sans image écartées, pistes Festival (`title`, `albumArt`) incluses, variantes LEGO de tenues exclues.
-- **Musique** : l'API ne fournit pas de fichier audio. Les cosmétiques avec `showcaseVideo` (dont ~96 musiques du salon et beaucoup d'emotes) ont une vidéo YouTube : aperçu dans la modale, et une musique du salon possédée peut tourner en fond dans `MusicPlayer` (lecteur visible, comme l'exigent les conditions YouTube ; l'autoplay peut être bloqué par le navigateur).
+- **Vidéos** : l'API ne fournit pas de fichier audio. Les cosmétiques avec `showcaseVideo` ont une vidéo YouTube, visible dans la modale. La fonction « musique du salon » en fond a été retirée (2026-12-02).
+- **Icônes** : toujours `<Icon name=… />` (`components/Icon.tsx`, Lucide, licence ISC). Les noms (`IconName`) sont dans `src/types` ; l'icône d'un booster = nom de sa catégorie.
+- **Navigation** : barre latérale (liste défilable `.sidebar-scroll`), rail d'icônes entre 701 et 980 px, et sous 700 px une barre d'onglets en bas (`MOBILE_TABS` + bouton Menu qui ouvre toutes les pages).
+- **Boosters** : un clic sur un booster ouvre `BoosterDialog` (voir le contenu / ouvrir). Le joueur choisit x1, x5, x10 ou Tout (max finançable, plafonné à `MAX_MULTI_OPEN`), puis touche le booster : une seule requête serveur, puis chaque clic révèle le booster suivant (« Tout révéler » sinon).
 - **Pagination** : la page courante est liée à une clé formée des filtres (`pageKey`).
 - Les fichiers `.tsx` de `components/` n'exportent que des composants (règle `react-refresh`). Les helpers vont dans `src/data/`.
 - **Rareté TCG** : `getTcgRarityById()` est un hash FNV-1a de l'`id`, donc une carte a toujours la même rareté, calculable sans catalogue. Elle est distincte de la rareté officielle Fortnite.
@@ -150,12 +155,12 @@ Pas de tests automatisés pour l'instant.
   3. Requêtes D1 **paramétrées** (`prepare(...).bind(...)`), jamais de SQL construit avec une entrée utilisateur (le classement choisit une expression dans une table fixe).
   4. Répondre avec `json(data)` (`Cache-Control: no-store`) ou `fail(request, clé, statut)` → `{ error, code }` traduit. Toute route a un `try/catch` : erreur inattendue → `console.error` + `fail(…, 'server_error', 500)`, jamais `error.message`.
 - `public/_routes.json` limite l'invocation des Functions à `/api/*`.
-- **Limite D1** : le plan gratuit autorise 50 requêtes par invocation (un `batch` compte chaque instruction). Les routes restent largement en dessous ; ne pas ajouter de boucles de requêtes non bornées (d'où le recyclage carte par carte).
+- **Limite D1** : le plan gratuit autorise 50 requêtes par invocation (un `batch` compte chaque instruction) et 100 paramètres liés par requête. Les routes restent largement en dessous ; ne pas ajouter de boucles de requêtes non bornées (d'où le recyclage carte par carte). Pour une liste de taille variable, passer un seul paramètre JSON et utiliser `json_each(?)`.
 
 | Route | Comportement |
 |---|---|
 | `GET /api/player` | `ensureProfile()` puis `{ player, account: { id, email } }`. `player` inclut collection, historique (100), wishlist, notifications (40), quêtes (`daily`, `claimed`, `metrics`) et parrainage. |
-| `POST /api/player/open-booster` | `{ boosterId }` (= catégorie). Pool = cartes de la catégorie (catalogue serveur), cotes `BOOSTER_ODDS`, `crypto.getRandomValues`. Batch atomique (voir ci-dessous) + notifications wishlist. `409` si Éclats insuffisants. |
+| `POST /api/player/open-booster` | `{ boosterId, count? }` (catégorie, 1 à `MAX_MULTI_OPEN`, défaut 1). Pool = cartes de la catégorie (catalogue serveur), cotes `BOOSTER_ODDS`, `crypto.getRandomValues`. Batch atomique à nombre d'instructions constant (listes en JSON via `json_each`, garde `EXISTS` sur la transaction de débit), une ligne d'historique par booster. Réponse `{ results, packs, wishlistHits, player }`. `409` si Éclats insuffisants. |
 | `POST /api/player/daily-reward` | Série quotidienne (UTC) : `streak + 1` si la veille a été validée, sinon 1. Récompense `streakReward()` (cycle de 7 jours, J7 = Couronnes). Concurrence optimiste (`WHERE last_daily_reward IS ?`). `409` si déjà validée. |
 | `POST /api/player/quests/claim` | `{ questId }`. Progression recalculée par `loadPlayerState()` ; quête du jour seulement si assignée aujourd'hui. `INSERT OR IGNORE quest_claims` puis crédit chaîné. Déclenche aussi la récompense de parrainage. |
 | `POST /api/player/wishlist` | `{ cosmeticId, wished }`. Carte existante, non possédée, 100 max. |
@@ -174,7 +179,7 @@ Pas de tests automatisés pour l'instant.
 | `/api/auth/*` | Better Auth (inscription, connexion, `change-email`, `change-password`, `delete-user`…). |
 
 **Transactions atomiques.** Deux mécanismes, à ne pas casser :
-1. **Chaîne `changes() > 0`** : chaque instruction ne s'exécute que si la précédente a modifié une ligne (ex. `open-booster` : débit conditionnel `WHERE coins >= price`, puis journal, inventaire, historique). Réordonner casse la chaîne.
+1. **Chaîne `changes() > 0`** : chaque instruction ne s'exécute que si la précédente a modifié une ligne (ex. débit conditionnel `WHERE coins >= price`, puis journal). Réordonner casse la chaîne.
 2. **Garde `EXISTS (… id = ?)`** : les écritures suivantes vérifient l'existence d'une ligne créée plus haut dans le batch avec un identifiant connu (historique du booster, cadeau, transaction de fabrication, `quest_claims`, `referrals.reward_id`). Utile quand la chaîne `changes()` serait rompue par une instruction intermédiaire.
 
 **Économie** (`src/data/economy.ts`, `quests.ts`) : les Éclats ne s'obtiennent **que** par la série quotidienne, les quêtes, les missions et le parrainage (1200 au départ). Les Couronnes viennent des succès, de certaines missions, du 7e jour de série, du parrainage et du recyclage ; elles servent à fabriquer une carte précise. Chaque mouvement est journalisé dans `wallet_transactions` (`currency` = `coins` | `crowns`).

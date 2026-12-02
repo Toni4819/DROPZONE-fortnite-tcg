@@ -4,6 +4,7 @@ import { apiFetch } from '../data/server';
 import { updateSettings, useSettings } from '../data/settings';
 import { USERNAME_PATTERN } from '../data/economy';
 import { useI18n } from '../i18n';
+import Icon from './Icon';
 
 export default function AuthGate({ children }: { children: ReactNode }) {
   const { data: session, isPending } = authClient.useSession();
@@ -55,7 +56,7 @@ export default function AuthGate({ children }: { children: ReactNode }) {
         <div className="auth-brand"><div className="brand-mark"><span>D</span><i /></div><div className="brand-name">DROPZONE<small>FORTNITE TCG</small></div></div>
         <div className="auth-prefs">
           <button type="button" onClick={() => updateSettings({ language: settings.language === 'fr' ? 'en' : 'fr' })} aria-label={t('settings.language')}>{settings.language === 'fr' ? 'EN' : 'FR'}</button>
-          <button type="button" onClick={() => updateSettings({ theme: document.documentElement.dataset.theme === 'light' ? 'dark' : 'light' })} aria-label={t('settings.theme')}>◐</button>
+          <button type="button" onClick={() => updateSettings({ theme: document.documentElement.dataset.theme === 'light' ? 'dark' : 'light' })} aria-label={t('settings.theme')}><Icon name="theme" size={14} /></button>
         </div>
       </div>
       <span className="eyebrow">{t('auth.eyebrow')}</span>

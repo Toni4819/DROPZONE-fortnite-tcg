@@ -6,6 +6,7 @@ import { getTcgRarity, RARITY_META } from '../data/rarity';
 import { youtubeEmbed } from '../data/media';
 import { apiFetch, errorMessage } from '../data/server';
 import { useI18n } from '../i18n';
+import Icon from './Icon';
 import { Avatar, Currency } from './ui';
 
 interface Props {
@@ -13,17 +14,15 @@ interface Props {
   owned?: OwnedCard;
   wished: boolean;
   crowns: number;
-  isLobbyMusic: boolean;
   onClose: () => void;
   onFavorite: () => void;
   onWishlist: () => void;
   onRecycle: () => void;
   onCraft: () => void;
   onGift: (friend: UserSummary) => Promise<void>;
-  onLobbyMusic: () => void;
 }
 
-export default function CosmeticModal({ cosmetic, owned, wished, crowns, isLobbyMusic, onClose, onFavorite, onWishlist, onRecycle, onCraft, onGift, onLobbyMusic }: Props) {
+export default function CosmeticModal({ cosmetic, owned, wished, crowns, onClose, onFavorite, onWishlist, onRecycle, onCraft, onGift }: Props) {
   const { t, formatNumber } = useI18n();
   const sources = imagesOf(cosmetic);
   const [imageIndex, setImageIndex] = useState(0);
@@ -54,11 +53,11 @@ export default function CosmeticModal({ cosmetic, owned, wished, crowns, isLobby
 
   return <div className="modal-backdrop" onClick={onClose}>
     <div className="cosmetic-modal" role="dialog" aria-modal="true" aria-label={cosmetic.name} onClick={(event) => event.stopPropagation()}>
-      <button className="modal-close" onClick={onClose} aria-label={t('common.close')}>×</button>
+      <button className="modal-close" onClick={onClose} aria-label={t('common.close')}><Icon name="close" size={16} /></button>
       <div className="modal-art" style={{ '--rarity-color': RARITY_META[rarity].color } as CSSProperties}>
         {showVideo && cosmetic.showcaseVideo
           ? <iframe className="modal-video" src={youtubeEmbed(cosmetic.showcaseVideo)} title={cosmetic.name} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
-          : image ? <img src={image} alt={cosmetic.name} onError={() => setImageIndex(imageIndex + 1)} /> : <span>✦</span>}
+          : image ? <img src={image} alt={cosmetic.name} onError={() => setImageIndex(imageIndex + 1)} /> : <span><Icon name="sparkles" size={40} /></span>}
         <span className="modal-rarity">{t(`rarity.${rarity}`)} · {t('modal.tcgRarity')}</span>
       </div>
       <div className="modal-info">
@@ -75,28 +74,27 @@ export default function CosmeticModal({ cosmetic, owned, wished, crowns, isLobby
         {cosmetic.variants?.length ? <div className="variant-list"><strong>{t('modal.styles')}</strong>{cosmetic.variants.map((variant, index) => <span key={index}>{variant.channel || variant.type || 'Style'} · {variant.options?.length || 0}</span>)}</div> : null}
 
         <div className="modal-actions">
-          {cosmetic.showcaseVideo && <button className="button button-ghost button-small" onClick={() => setShowVideo(!showVideo)}>{showVideo ? t('modal.hideVideo') : isMusic ? t('modal.listen') : t('modal.watch')}</button>}
-          {isMusic && cosmetic.showcaseVideo && owned && <button className={`button button-small ${isLobbyMusic ? 'button-primary' : 'button-ghost'}`} onClick={onLobbyMusic}>{isLobbyMusic ? t('modal.lobbyMusicOn') : t('modal.lobbyMusic')}</button>}
+          {cosmetic.showcaseVideo && <button className="button button-ghost button-small" onClick={() => setShowVideo(!showVideo)}><Icon name={showVideo ? 'stop' : 'play'} size={13} />{showVideo ? t('modal.hideVideo') : isMusic ? t('modal.listen') : t('modal.watch')}</button>}
           {owned
-            ? <button className="button button-ghost button-small" onClick={onFavorite}>{owned.favorite ? t('modal.unfavorite') : t('modal.favorite')}</button>
-            : <button className="button button-ghost button-small" onClick={onWishlist}>{wished ? t('modal.unwish') : t('modal.wish')}</button>}
+            ? <button className="button button-ghost button-small" onClick={onFavorite}><Icon name={owned.favorite ? 'starOff' : 'star'} size={13} />{owned.favorite ? t('modal.unfavorite') : t('modal.favorite')}</button>
+            : <button className="button button-ghost button-small" onClick={onWishlist}><Icon name={wished ? 'heartOff' : 'heart'} size={13} />{wished ? t('modal.unwish') : t('modal.wish')}</button>}
         </div>
 
         <div className="modal-economy">
           {owned
             ? <>
               <div><strong>{t('modal.recycleTitle')}</strong><small>{duplicates > 0 ? t('modal.recycleText', { count: duplicates }) : t('modal.recycleNone')}</small></div>
-              <button className="button button-ghost button-small" disabled={duplicates < 1} onClick={onRecycle}>{t('modal.recycle')} <Currency kind="crowns" value={duplicates * RECYCLE_VALUE[rarity]} signed /></button>
+              <button className="button button-ghost button-small" disabled={duplicates < 1} onClick={onRecycle}><Icon name="recycle" size={13} />{t('modal.recycle')} <Currency kind="crowns" value={duplicates * RECYCLE_VALUE[rarity]} signed /></button>
             </>
             : <>
               <div><strong>{t('modal.craftTitle')}</strong><small>{t('modal.craftText', { balance: formatNumber(crowns) })}</small></div>
-              <button className="button button-primary button-small" disabled={crowns < craftCost} onClick={onCraft}>{t('modal.craft')} <Currency kind="crowns" value={craftCost} /></button>
+              <button className="button button-primary button-small" disabled={crowns < craftCost} onClick={onCraft}><Icon name="hammer" size={13} />{t('modal.craft')} <Currency kind="crowns" value={craftCost} /></button>
             </>}
         </div>
 
         {owned && <div className="modal-economy">
           <div><strong>{t('modal.giftTitle')}</strong><small>{duplicates > 0 ? t('modal.giftText') : t('modal.giftNone')}</small></div>
-          <button className="button button-ghost button-small" disabled={duplicates < 1} onClick={() => giftOpen ? setGiftOpen(false) : openGift()}>{t('modal.gift')}</button>
+          <button className="button button-ghost button-small" disabled={duplicates < 1} onClick={() => giftOpen ? setGiftOpen(false) : openGift()}><Icon name="gift" size={13} />{t('modal.gift')}</button>
         </div>}
         {giftOpen && <div className="gift-picker">
           {friendsError ? <p className="muted-copy">{friendsError}</p>

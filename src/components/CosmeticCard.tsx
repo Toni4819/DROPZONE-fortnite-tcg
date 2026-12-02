@@ -3,6 +3,7 @@ import type { Cosmetic, TcgRarity } from '../types';
 import { getTcgRarity, RARITY_META } from '../data/rarity';
 import { categoryOf, imagesOf } from '../data/cosmetics';
 import { useI18n } from '../i18n';
+import Icon from './Icon';
 
 interface Props {
   cosmetic: Cosmetic;
@@ -27,14 +28,14 @@ export default function CosmeticCard({ cosmetic, count, rarity = getTcgRarity(co
   return (
     <button className={`cosmetic-card rarity-${rarity.toLowerCase()} ${compact ? 'compact' : ''} ${owned === false ? 'not-owned' : ''}`} onClick={onClick} style={{ '--rarity-color': meta.color, animationDelay: `${Math.min(index, 12) * 35}ms` } as CSSProperties} type="button">
       <div className="card-art">
-        {image ? <img src={image} alt={cosmetic.name} loading="lazy" onError={() => setFallback({ id: cosmetic.id, index: imageIndex + 1 })} /> : <div className="card-no-image">✦</div>}
+        {image ? <img src={image} alt={cosmetic.name} loading="lazy" onError={() => setFallback({ id: cosmetic.id, index: imageIndex + 1 })} /> : <div className="card-no-image"><Icon name="sparkles" size={30} /></div>}
         <div className="card-art-shade" />
         <span className="card-rarity">{t(`rarity.${rarity}`)}</span>
         {count !== undefined && count > 1 && <span className="card-quantity">×{count}</span>}
         {owned === false && <span className="card-locked">{t('card.notOwned')}</span>}
-        {wished && <span className="card-wish" title={t('wishlist.title')}>♥</span>}
-        {favorite && <span className="card-fav" title={t('card.favorite')}>★</span>}
-        <span className="card-star">✧</span>
+        {wished && <span className="card-wish" title={t('wishlist.title')}><Icon name="heart" size={14} fill /></span>}
+        {favorite && <span className="card-fav" title={t('card.favorite')}><Icon name="star" size={13} fill /></span>}
+        <span className="card-star"><Icon name="sparkle" size={14} /></span>
       </div>
       <div className="card-info">
         <span className="card-category">{t(`cat.${categoryOf(cosmetic)}`)}</span>
