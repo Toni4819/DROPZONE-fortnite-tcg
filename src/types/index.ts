@@ -6,7 +6,8 @@ export type IconName =
   | 'download' | 'heart' | 'heartOff' | 'star' | 'starOff' | 'lock' | 'check' | 'eye' | 'gift' | 'recycle' | 'hammer' | 'play'
   | 'stop' | 'userPlus' | 'userCheck' | 'sparkle' | 'sparkles' | 'target' | 'unavailable' | 'theme' | 'dice' | 'timer'
   | 'outfit' | 'backpack' | 'pickaxe' | 'glider' | 'emote' | 'emoji' | 'spray' | 'banner' | 'wrap' | 'loadingscreen'
-  | 'contrail' | 'music' | 'jamtrack' | 'instrument' | 'vehicle' | 'legokit' | 'shoe' | 'sidekick' | 'aura' | 'bean';
+  | 'contrail' | 'music' | 'jamtrack' | 'instrument' | 'vehicle' | 'legokit' | 'shoe' | 'sidekick' | 'aura' | 'bean'
+  | 'swords' | 'shield' | 'bot' | 'skull' | 'heartPulse';
 
 export type TcgRarity = 'Common' | 'Uncommon' | 'Rare' | 'Epic' | 'Legendary' | 'Mythic' | 'Exclusive';
 
@@ -90,11 +91,9 @@ export interface PlayerNotification {
 }
 
 export interface ReferralState {
-  /** Pseudo du parrain si un code a été saisi. */
+  /** Pseudo du parrain si un code a été saisi à l'inscription. */
   referrerName?: string;
   rewarded: boolean;
-  /** Le joueur peut encore saisir un code (aucun code et compte récent). */
-  canEnter: boolean;
   /** Nombre de filleuls récompensés. */
   sponsoredRewarded: number;
   /** Filleuls en cours (code saisi, quêtes pas encore terminées). */
@@ -136,6 +135,50 @@ export interface Settings {
   reduceMotion: boolean;
   language: Language;
   theme: ThemeSetting;
+}
+
+// ---- Combats ----
+export type BattleElement = 'assault' | 'tactic' | 'shield';
+export type BattleResult = 'win' | 'loss' | 'draw';
+/** Bots (3 difficultés) ou équipe d'un autre joueur. */
+export type BattleOpponentKind = 'easy' | 'normal' | 'hard' | 'player';
+
+export interface BattleCard {
+  cosmeticId: string;
+  rarity: TcgRarity;
+  element: BattleElement;
+  attack: number;
+  health: number;
+}
+
+/** Un coup : `side` 0 = joueur, 1 = adversaire ; `from`/`to` = index dans l'équipe. */
+export interface BattleEvent {
+  round: number;
+  side: 0 | 1;
+  from: number;
+  to: number;
+  damage: number;
+  crit: boolean;
+  ko: boolean;
+}
+
+export interface BattleRecord {
+  id: string;
+  createdAt: string;
+  opponent: { kind: BattleOpponentKind; id?: string; name?: string };
+  result: BattleResult;
+  team: BattleCard[];
+  opponentTeam: BattleCard[];
+  log: BattleEvent[];
+  reward: { coins: number; crowns: number };
+}
+
+export interface BattleStats {
+  wins: number;
+  losses: number;
+  draws: number;
+  /** Victoires récompensées aujourd'hui (UTC). */
+  rewardedToday: number;
 }
 
 export interface PublicProfile {

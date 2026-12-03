@@ -146,10 +146,11 @@ interface ProfileProps {
   catalogueSize: number;
   onCosmetic: (cosmetic: Cosmetic) => void;
   onBack: () => void;
+  onChallenge: (userId: string, name: string) => void;
   notify: (message: string) => void;
 }
 
-export function PublicProfilePage({ userId, cosmeticsById, searchIndex, catalogueSize, onCosmetic, onBack, notify }: ProfileProps) {
+export function PublicProfilePage({ userId, cosmeticsById, searchIndex, catalogueSize, onCosmetic, onBack, onChallenge, notify }: ProfileProps) {
   const { t, formatNumber, formatDate } = useI18n();
   const [state, setState] = useState<{ id: string; profile?: PublicProfile; error?: string; version: number } | null>(null);
   const [version, setVersion] = useState(0);
@@ -202,7 +203,7 @@ export function PublicProfilePage({ userId, cosmeticsById, searchIndex, catalogu
     <section className="profile-hero panel">
       <Avatar name={profile.username} src={profile.avatar} size="lg" />
       <div className="profile-main"><span className="eyebrow">{t('profile.since', { date: formatDate(profile.createdAt) })}</span><h2 className="profile-title">{profile.username}</h2><span className="profile-sub uuid">UUID · {profile.id}</span></div>
-      <div className="profile-wallet">{relationButton}</div>
+      <div className="profile-wallet">{relationButton}{profile.relation !== 'self' && <button className="button button-ghost button-small" onClick={() => onChallenge(profile.id, profile.username)}><Icon name="swords" size={13} />{t('battle.challengeButton')}</button>}</div>
     </section>
     <div className="stat-grid profile-stats">
       <StatCard label={t('stats.unique')} value={formatNumber(profile.uniqueCards)} icon="sparkles" detail={catalogueSize ? `${(profile.uniqueCards / catalogueSize * 100).toFixed(1)} %` : ''} />

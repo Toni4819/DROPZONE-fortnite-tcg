@@ -2,7 +2,7 @@ import {
   ArrowLeft, ArrowRight, ArrowUpRight, Backpack, Bean, Bell, Blocks, Car, Check, CircleSlash, Contrast, Crown, Dices,
   Disc3, Download, Eye, Flag, Flame, Footprints, Gamepad2, Gem, Gift, Guitar, Hammer, Heart, HeartOff, House, Image as ImageIcon,
   LayoutGrid, Layers, List, ListChecks, Lock, LogOut, MapPin, Menu, Music, Newspaper, Package, Palette, PawPrint,
-  PersonStanding, Pickaxe, Play, Recycle, RefreshCw, Search, Send, Settings, Shirt, ShoppingBag, Smile, Sparkle,
+  PersonStanding, Pickaxe, Play, Swords, Shield, Bot, Skull, HeartPulse, Recycle, RefreshCw, Search, Send, Settings, Shirt, ShoppingBag, Smile, Sparkle,
   Sparkles, SprayCan, Square, Star, StarOff, Target, Timer, Trophy, User, UserCheck, UserPlus, Users, Wind, X, Zap,
   type LucideIcon,
 } from 'lucide-react';
@@ -21,6 +21,7 @@ const ICONS: Record<IconName, LucideIcon> = {
   outfit: Shirt, backpack: Backpack, pickaxe: Pickaxe, glider: Send, emote: PersonStanding, emoji: Smile, spray: SprayCan,
   banner: Flag, wrap: Palette, loadingscreen: ImageIcon, contrail: Wind, music: Music, jamtrack: Disc3, instrument: Guitar,
   vehicle: Car, legokit: Blocks, shoe: Footprints, sidekick: PawPrint, aura: Zap, bean: Bean,
+  swords: Swords, shield: Shield, bot: Bot, skull: Skull, heartPulse: HeartPulse,
 };
 
 interface Props {

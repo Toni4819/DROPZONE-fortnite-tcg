@@ -24,9 +24,6 @@ const fr = {
   quest_incomplete: 'Cette quête n’est pas encore terminée.',
   quest_already_claimed: 'Récompense déjà récupérée.',
   referral_invalid: 'Code de parrainage invalide.',
-  referral_self: 'Tu ne peux pas utiliser ton propre code.',
-  referral_already: 'Tu as déjà un parrain.',
-  referral_expired: 'Le code doit être saisi dans les 7 jours suivant la création du compte.',
   user_not_found: 'Joueur introuvable.',
   friend_self: 'Tu ne peux pas t’ajouter toi-même.',
   friend_already: 'Vous êtes déjà amis.',
@@ -35,6 +32,10 @@ const fr = {
   not_friends: 'Vous devez être amis pour échanger des cadeaux.',
   gift_limit: 'Limite de cadeaux atteinte pour aujourd’hui.',
   gift_duplicates_only: 'Seuls les doublons peuvent être offerts.',
+  battle_team_invalid: 'Choisis 3 cartes différentes pour ton équipe.',
+  battle_opponent_invalid: 'Adversaire invalide.',
+  battle_self: 'Tu ne peux pas te défier toi-même.',
+  battle_opponent_no_team: 'Ce joueur n’a pas encore 3 cartes pour combattre.',
 };
 
 export type MessageKey = keyof typeof fr;
@@ -63,9 +64,6 @@ const en: Record<MessageKey, string> = {
   quest_incomplete: 'This quest is not complete yet.',
   quest_already_claimed: 'Reward already claimed.',
   referral_invalid: 'Invalid referral code.',
-  referral_self: 'You cannot use your own code.',
-  referral_already: 'You already have a referrer.',
-  referral_expired: 'Referral codes must be entered within 7 days of creating your account.',
   user_not_found: 'Player not found.',
   friend_self: 'You cannot add yourself.',
   friend_already: 'You are already friends.',
@@ -74,6 +72,10 @@ const en: Record<MessageKey, string> = {
   not_friends: 'You must be friends to exchange gifts.',
   gift_limit: 'Daily gift limit reached.',
   gift_duplicates_only: 'Only duplicates can be gifted.',
+  battle_team_invalid: 'Pick 3 different cards for your team.',
+  battle_opponent_invalid: 'Invalid opponent.',
+  battle_self: 'You cannot challenge yourself.',
+  battle_opponent_no_team: 'This player does not have 3 cards to fight with yet.',
 };
 
 export type Lang = 'fr' | 'en';

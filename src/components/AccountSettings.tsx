@@ -8,19 +8,17 @@ import { useI18n } from '../i18n';
 interface Props {
   player: PlayerState;
   email: string;
-  onPlayer: (next: PlayerState) => void;
   onProfileSaved: (username: string, avatar: string) => void;
   notify: (message: string) => void;
 }
 
-export default function AccountSettings({ player, email, onPlayer, onProfileSaved, notify }: Props) {
+export default function AccountSettings({ player, email, onProfileSaved, notify }: Props) {
   const { t } = useI18n();
   const [username, setUsername] = useState(player.profile.username);
   const [avatar, setAvatar] = useState(player.profile.avatar);
   const [newEmail, setNewEmail] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [referralCode, setReferralCode] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
   const [deleteConfirm, setDeleteConfirm] = useState('');
   const [busy, setBusy] = useState('');
@@ -69,16 +67,6 @@ export default function AccountSettings({ player, email, onPlayer, onProfileSave
     });
   }
 
-  function submitReferral(event: FormEvent) {
-    event.preventDefault();
-    void run('referral', async () => {
-      const result = await apiFetch<{ player: PlayerState }>('/api/player/referral', { method: 'POST', body: { code: referralCode.trim() } });
-      onPlayer(result.player);
-      setReferralCode('');
-      notify(t('referral.saved'));
-    });
-  }
-
   function deleteAccount(event: FormEvent) {
     event.preventDefault();
     if (deleteConfirm.trim().toUpperCase() !== confirmWord.toUpperCase()) { notify(t('account.deleteTypeWord', { word: confirmWord })); return; }
@@ -123,13 +111,8 @@ export default function AccountSettings({ player, email, onPlayer, onProfileSave
       <span className="eyebrow">{t('referral.eyebrow')}</span><h3>{t('referral.title')}</h3>
       <p>{t('referral.text', { count: REFERRAL.questsRequired, coins: REFERRAL.coins, crowns: REFERRAL.crowns })}</p>
       <div className="referral-code"><code>{player.profile.referralCode}</code><button type="button" className="button button-ghost button-small" onClick={() => void copy(player.profile.referralCode)}>{t('common.copy')}</button><button type="button" className="button button-ghost button-small" onClick={() => void copy(shareLink)}>{t('referral.copyLink')}</button></div>
-      <div className="storage-note">{t('referral.stats', { rewarded: player.referral.sponsoredRewarded, pending: player.referral.sponsoredPending, max: REFERRAL.maxRewardedPerReferrer })}</div>
-      {player.referral.referrerName
-        ? <div className="storage-note">{player.referral.rewarded ? t('referral.doneWith', { name: player.referral.referrerName }) : t('referral.pendingWith', { name: player.referral.referrerName })}</div>
-        : player.referral.canEnter && <form className="settings-form inline" onSubmit={submitReferral}>
-          <label>{t('referral.enter')}<input value={referralCode} onChange={(event) => setReferralCode(event.target.value.toUpperCase())} placeholder="ABCD2345" maxLength={8} minLength={8} required /></label>
-          <button className="button button-primary button-small" disabled={busy === 'referral'}>{t('common.validate')}</button>
-        </form>}
+      <div className="storage-note">{t('referral.stats', { rewarded: player.referral.sponsoredRewarded, pending: player.referral.sponsoredPending})}</div>
+      {player.referral.referrerName && <div className="storage-note">{player.referral.rewarded ? t('referral.doneWith', { name: player.referral.referrerName }) : t('referral.pendingWith', { name: player.referral.referrerName })}</div>}
     </section>
 
     <section className="panel settings-panel danger-panel">

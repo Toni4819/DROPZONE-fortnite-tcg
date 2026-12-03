@@ -1,6 +1,6 @@
 import type { Env } from './auth';
 import type { Metrics, NotificationKind, PlayerState, PullCard } from '../../src/types';
-import { REFERRAL, STARTING_COINS, USERNAME_PATTERN } from '../../src/data/economy';
+import { STARTING_COINS, USERNAME_PATTERN } from '../../src/data/economy';
 import { dailyQuestIds } from '../../src/data/quests';
 import { getTcgRarityById, RARITIES } from '../../src/data/rarity';
 
@@ -89,6 +89,8 @@ export async function deleteUserData(env: Env, userId: string): Promise<void> {
     db.prepare('DELETE FROM gifts WHERE from_user_id = ? OR to_user_id = ?').bind(userId, userId),
     db.prepare('DELETE FROM friendships WHERE user_id = ? OR friend_id = ?').bind(userId, userId),
     db.prepare('DELETE FROM friend_requests WHERE from_id = ? OR to_id = ?').bind(userId, userId),
+    db.prepare('UPDATE battles SET opponent_id = NULL WHERE opponent_id = ?').bind(userId),
+    db.prepare('DELETE FROM battles WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM quest_claims WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM wishlist WHERE user_id = ?').bind(userId),
     db.prepare('DELETE FROM wallet_transactions WHERE user_id = ?').bind(userId),
@@ -222,7 +224,6 @@ export async function loadPlayerState(env: Env, userId: string): Promise<PlayerS
 
   const referral = ((referralResult.results ?? []) as ReferralRow[])[0];
   const sponsored = ((sponsoredResult.results ?? []) as SponsoredRow[])[0];
-  const accountAgeDays = (Date.now() - new Date(profile.created_at).getTime()) / 86_400_000;
 
   // La série est rompue si la dernière connexion date d'avant-hier ou plus.
   const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
@@ -256,7 +257,6 @@ export async function loadPlayerState(env: Env, userId: string): Promise<PlayerS
     referral: {
       referrerName: referral ? referral.referrer_name ?? undefined : undefined,
       rewarded: Boolean(referral?.rewarded_at),
-      canEnter: !referral && accountAgeDays <= REFERRAL.windowDays,
       sponsoredRewarded: Number(sponsored?.rewarded ?? 0),
       sponsoredPending: Number(sponsored?.pending ?? 0),
     },

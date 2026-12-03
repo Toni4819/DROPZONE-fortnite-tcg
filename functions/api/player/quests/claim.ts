@@ -44,9 +44,8 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
     statements.push(
       db.prepare(`UPDATE referrals SET rewarded_at = ?, reward_id = ?
         WHERE referee_id = ? AND rewarded_at IS NULL AND referrer_id IS NOT NULL
-          AND (SELECT COUNT(*) FROM quest_claims WHERE user_id = ?) >= ?
-          AND (SELECT COUNT(*) FROM referrals r2 WHERE r2.referrer_id = referrals.referrer_id AND r2.rewarded_at IS NOT NULL) < ?`)
-        .bind(now, rewardId, user.id, user.id, REFERRAL.questsRequired, REFERRAL.maxRewardedPerReferrer),
+          AND (SELECT COUNT(*) FROM quest_claims WHERE user_id = ?) >= ?`)
+        .bind(now, rewardId, user.id, user.id, REFERRAL.questsRequired),
       db.prepare(`UPDATE player_profiles SET coins = coins + ?, crowns = crowns + ?, updated_at = ?
         WHERE user_id IN (SELECT referee_id FROM referrals WHERE reward_id = ? UNION SELECT referrer_id FROM referrals WHERE reward_id = ?)`)
         .bind(REFERRAL.coins, REFERRAL.crowns, now, rewardId, rewardId),

@@ -364,3 +364,71 @@ button.top-pull{width:100%;border:0;border-bottom:1px solid #ffffff0b;background
 @keyframes income-glow{0%,100%{box-shadow:0 0 0 #78d5ed00}50%{box-shadow:0 0 18px #78d5ed66}}
 @media(max-width:700px){.income-panel{flex-direction:column;align-items:flex-start}.income-pill{padding:7px 8px;gap:5px}}
 @media(max-width:480px){.income-pill-time{display:none}}
+
+/* Espacements : identifiant du profil, grille de boosters et panneau des cotes */
+.profile-main .profile-sub.uuid{display:block;margin:4px 0 12px}
+.booster-grid{margin-bottom:22px}
+@media(max-width:700px){.booster-grid{margin-bottom:16px}}
+
+/* ---- Combats ---- */
+.battle-setup{margin-bottom:6px}
+.battle-setup .panel-heading{margin:4px 0 12px;gap:12px;flex-wrap:wrap}
+.battle-opponents{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.battle-opponent{display:flex;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;border:1px solid #ffffff14;background:#ffffff05;border-radius:10px;padding:13px;color:#dbe2ef;cursor:pointer}
+.battle-opponent strong{font:800 17px 'Barlow Condensed'}
+.battle-opponent small{font-size:9px;color:#8491a6}
+.battle-opponent.active{border-color:#ff9f5699;background:#ff9f5612;box-shadow:0 0 0 1px #ff9f5633}
+.battle-challenge{display:flex;align-items:center;gap:12px;flex-wrap:wrap;border:1px solid #ff9f5666;background:#ff9f5610;border-radius:10px;padding:13px}
+.battle-challenge>div{flex:1;min-width:160px;display:flex;flex-direction:column;gap:3px}
+.battle-challenge small{font-size:9px;color:#9aa6b8}
+.battle-rules{font-size:9px;line-height:1.7;color:#8491a6;margin:12px 0 20px}
+.arena-reward{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:800}
+.battle-team{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.battle-go{width:100%;justify-content:center}
+.fighter{position:relative;display:flex;flex-direction:column;gap:4px;text-align:left;border:1px solid #ffffff1a;background:linear-gradient(160deg,#1c2433,#141924);border-radius:10px;padding:8px;color:#e8edf6;cursor:pointer;min-width:0;transition:transform .2s ease,opacity .3s ease,box-shadow .2s ease}
+.fighter:disabled{cursor:default;opacity:1}
+.fighter strong{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fighter small{font-size:8px;font-weight:800;display:flex;align-items:center;gap:3px;flex-wrap:wrap}
+.fighter-art{position:relative;aspect-ratio:1;border-radius:7px;background:#0e1420;display:grid;place-items:center;overflow:hidden;color:#5d6a80}
+.fighter-art img{width:100%;height:100%;object-fit:cover}
+.fighter-ko{position:absolute;inset:0;display:grid;place-items:center;background:#0b0f18b3;color:#ff6b73}
+.fighter-stats{display:flex;justify-content:space-between;gap:6px;font-size:9px;font-weight:800;color:#c3ccda}
+.fighter-stats span{display:inline-flex;align-items:center;gap:3px}
+.fighter-hp{height:5px;border-radius:5px;background:#ffffff12;overflow:hidden}
+.fighter-hp i{display:block;height:100%;background:linear-gradient(90deg,#53c78a,#9be7a8);transition:width .35s ease}
+.fighter.active{box-shadow:0 0 0 2px #ff9f56aa,0 0 22px #ff9f5633;transform:translateY(-3px)}
+.fighter.hit{animation:fighter-hit .4s ease}
+.fighter.ko{opacity:.45}
+.fighter.empty{align-items:center;justify-content:center;min-height:120px;border-style:dashed;color:#6f7c91;cursor:default}
+.battle-pick-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+.battle-pick{position:relative}
+.battle-pick .fighter{width:100%}
+.battle-pick.selected .fighter{box-shadow:0 0 0 2px #ff9f56cc}
+.battle-pick-info{position:absolute;top:12px;left:12px;height:24px;width:24px;border-radius:6px;border:0;background:#0b0f18cc;color:#dbe2ef;display:grid;place-items:center;cursor:pointer}
+.battle-pick-check{position:absolute;top:12px;right:12px;height:24px;width:24px;border-radius:50%;background:#ff9f56;color:#171923;display:grid;place-items:center}
+.battle-arena{margin-bottom:18px;display:flex;flex-direction:column;gap:14px}
+.battle-arena.ended.win{border-color:#53c78a66}
+.battle-arena.ended.loss{border-color:#ff6b7366}
+.arena-head{display:flex;justify-content:space-between;align-items:center}
+.arena-side{display:flex;flex-direction:column;gap:8px}
+.arena-side.side-1{order:3}
+.arena-name{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:800;color:#c3ccda}
+.arena-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:520px}
+.arena-log{order:2;margin-top:6px;font-size:11px;font-weight:700;color:#ffd2a6;min-height:18px}
+.arena-result{order:4;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-top:1px solid var(--line);padding-top:12px}
+.arena-result strong{font:900 28px 'Barlow Condensed'}
+.arena-result small{font-size:9px;color:#9aa6b8}
+.battle-arena.win .arena-result strong{color:#8be0b6}
+.battle-arena.loss .arena-result strong{color:#ff8a90}
+.battle-history{display:flex;flex-direction:column;gap:8px}
+.battle-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid #ffffff12;background:#ffffff05;border-radius:10px;padding:10px 12px;color:#e8edf6;cursor:pointer}
+.battle-row>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.battle-row strong{font-size:12px}
+.battle-row small{font-size:9px;color:#8491a6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.battle-result-pill{min-width:72px;text-align:center;border-radius:7px;padding:6px 8px;font-size:9px;font-weight:900;text-transform:uppercase;background:#ffffff10;color:#c3ccda}
+.battle-row.win .battle-result-pill{background:#53c78a22;color:#8be0b6}
+.battle-row.loss .battle-result-pill{background:#ff6b7322;color:#ff8a90}
+@keyframes fighter-hit{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px);filter:brightness(1.8)}75%{transform:translateX(5px)}}
+@media(max-width:1200px){.battle-pick-grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+@media(max-width:980px){.battle-pick-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:700px){.battle-opponents{grid-template-columns:1fr}.battle-pick-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.battle-team,.arena-row{gap:6px}.battle-row .arena-reward{display:none}}
