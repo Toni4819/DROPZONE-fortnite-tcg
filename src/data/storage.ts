@@ -17,7 +17,7 @@ export function createDefaultState(): PlayerState {
     },
     collection: {}, history: [], wishlist: {}, notifications: [],
     quests: { day: now.slice(0, 10), daily: [], claimed: [], metrics: emptyMetrics() },
-    referral: { rewarded: false, canEnter: false, sponsoredRewarded: 0, sponsoredPending: 0 },
+    referral: { rewarded: false, sponsoredRewarded: 0, sponsoredPending: 0 },
     income: { since: now, serverTime: now },
   };
 }

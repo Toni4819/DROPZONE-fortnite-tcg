@@ -78,10 +78,6 @@ export const FRIENDS_MAX = 200;
 export const REFERRAL = {
   /** Quêtes que le filleul doit réclamer pour débloquer la récompense. */
   questsRequired: 5,
-  /** Délai pour saisir un code après la création du compte. */
-  windowDays: 7,
-  /** Nombre maximal de filleuls récompensés par parrain. */
-  maxRewardedPerReferrer: 10,
   coins: 500,
   crowns: 25,
 };

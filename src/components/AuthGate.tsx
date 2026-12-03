@@ -1,6 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { authClient, authErrorMessage } from '../data/auth-client';
-import { apiFetch } from '../data/server';
 import { updateSettings, useSettings } from '../data/settings';
 import { USERNAME_PATTERN } from '../data/economy';
 import { useI18n } from '../i18n';
@@ -25,16 +24,14 @@ export default function AuthGate({ children }: { children: ReactNode }) {
     setBusy(true);
     setError('');
     try {
+      // Le code de parrainage n'est accepté qu'ici, dans la requête d'inscription (vérifié par le serveur).
+      const signUp = { name: name.trim(), email: email.trim().toLowerCase(), password, referralCode: referral.trim() };
       const result = mode === 'register'
-        ? await authClient.signUp.email({ name: name.trim(), email: email.trim().toLowerCase(), password })
+        ? await authClient.signUp.email(signUp)
         : await authClient.signIn.email({ email: email.trim().toLowerCase(), password, rememberMe: true });
       if (result.error) {
         setError(authErrorMessage(t, result.error));
         return;
-      }
-      if (mode === 'register' && referral.trim()) {
-        // Le code est facultatif : un code invalide n'empêche pas l'inscription.
-        try { await apiFetch('/api/player/referral', { method: 'POST', body: { code: referral.trim() } }); } catch { /* Le joueur pourra le saisir dans les paramètres. */ }
       }
       window.location.replace(window.location.pathname);
     } catch (cause) {

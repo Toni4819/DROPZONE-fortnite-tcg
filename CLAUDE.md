@@ -32,6 +32,7 @@ scripts/build-light-theme.mjs   Génère src/theme-light.css à partir de src/st
 public/_routes.json             Seules les routes /api/* invoquent les Functions
 migrations/0001_init.sql        Schéma initial (tables Better Auth + anciennes tables joueur)
 migrations/0002_…sql            Recrée les tables joueur (2 monnaies, quêtes, social…) — destructive, voir §8
+migrations/0003_battles.sql     Table `battles` (historique des combats) — additive
 
 src/
   main.tsx                      Applique thème/langue puis monte <AuthGate><App/></AuthGate>
@@ -49,6 +50,7 @@ src/
     AccountSettings.tsx         Pseudo/avatar, e-mail, mot de passe, parrainage, suppression du compte
     NotificationsMenu.tsx       Cloche + liste des notifications
     IncomeWidget.tsx            Ravitaillement : compteur en direct (accueil + barre du haut), minuteur propre au composant
+    BattlePage.tsx              Combats : choix de l'adversaire, équipe de 3, rediffusion, historique
     BoosterDialog.tsx           Popup booster : contenu, ouverture x1/x5/x10/Tout, révélation booster par booster
     Icon.tsx                    Icônes SVG (lucide-react) : jamais d'emoji ni de glyphe Unicode comme icône
     ui.tsx                      PageHeading, StatCard, SettingToggle, Segmented, ApiEmpty, Avatar, Currency, EmptyNotice
@@ -59,6 +61,7 @@ src/
     rarity.ts                   Raretés TCG, getTcgRarityById(), BOOSTER_ODDS unique (PARTAGÉ)
     economy.ts                  Récompenses de série, recyclage, fabrication, limites, parrainage (PARTAGÉ)
     quests.ts                   Quêtes du jour, missions, succès, dailyQuestIds() (PARTAGÉ)
+    combat.ts                   Stats de carte (battleCard), simulateBattle(), récompenses et limites des combats (PARTAGÉ)
     cosmetics.ts                categoryOf() / imagesOf() / imageOf()
     api.ts                      Client Fortnite-API (cache mémoire + localStorage, par langue)
     server.ts                   apiFetch() vers /api/* (cookies, Accept-Language, erreurs { error, code })
@@ -77,11 +80,12 @@ functions/
   api/auth/[[path]].ts          Catch-all /api/auth/* → Better Auth
   api/player.ts                 GET  /api/player
   api/player/*.ts               open-booster, daily-reward, income, favorite, profile, reset, wishlist, recycle, craft,
-                                referral, notifications, quests/claim
+                                notifications, quests/claim
+  api/battles.ts                GET historique / POST combat
   api/social/*.ts               friends (GET/POST), gift, search, user, leaderboard
 ```
 
-**Code partagé front/back** : les Functions importent `src/data/{catalog,boosters,rarity,economy,quests}.ts` et `src/types`. Ces fichiers doivent rester **purs** (pas de DOM, `window`, `localStorage` ni React). Modifier un prix, une cote, une récompense ou une quête change le comportement du serveur.
+**Code partagé front/back** : les Functions importent `src/data/{catalog,boosters,rarity,economy,quests,combat}.ts` et `src/types`. Ces fichiers doivent rester **purs** (pas de DOM, `window`, `localStorage` ni React). Modifier un prix, une cote, une récompense ou une quête change le comportement du serveur.
 
 ---
 
@@ -168,7 +172,6 @@ Pas de tests automatisés pour l'instant.
 | `POST /api/player/wishlist` | `{ cosmeticId, wished }`. Carte existante, non possédée, 100 max. |
 | `POST /api/player/recycle` | Garde 1 exemplaire, crédite `RECYCLE_VALUE[rareté] × doublons` Couronnes. |
 | `POST /api/player/craft` | Débite `CRAFT_COST[rareté]` Couronnes pour une carte non possédée. |
-| `POST /api/player/referral` | `{ code }` du parrain, une fois, dans les 7 jours suivant l'inscription. |
 | `POST /api/player/notifications` | Marque tout comme lu. |
 | `POST /api/player/favorite` | `{ cosmeticId, favorite }` sur une carte possédée. |
 | `PATCH /api/player/profile` | `{ username, avatar }` : pseudo `^[A-Za-z0-9_]{3,16}$` unique (insensible à la casse), avatar `''` ou URL https ≤ 500. Synchronise `user.name`. |
@@ -178,6 +181,8 @@ Pas de tests automatisés pour l'instant.
 | `GET /api/social/search?q=` | Préfixe de pseudo (`LIKE` échappé) ou UUID exact, 20 résultats. |
 | `GET /api/social/user?id=` | Profil public + casier (collection, favoris) + relation. |
 | `GET /api/social/leaderboard?by=` | `collection`, `boosters`, `prestige` (Couronnes gagnées), `streak` : top 50 + rang du joueur. |
+| `GET /api/battles` | 20 derniers combats (équipes, journal des coups, récompense) + bilan `{ wins, losses, draws, rewardedToday }`. |
+| `POST /api/battles` | `{ team: [3 cosmeticId possédés], opponent: easy\|normal\|hard\|player, opponentId? }`. Bot : 3 cartes tirées du catalogue selon `BATTLE_BOT_RARITIES` ; joueur : ses 3 cartes les plus puissantes. Combat résolu par le serveur (`simulateBattle` + `crypto.getRandomValues`). Victoire : `BATTLE_REWARDS`, au plus `BATTLE_REWARDED_WINS_PER_DAY` victoires récompensées par jour UTC (limite vérifiée dans l'`INSERT`, crédit gardé par `EXISTS battles`). Réponse `{ battle, player, battles, stats }`. |
 | `/api/auth/*` | Better Auth (inscription, connexion, `change-email`, `change-password`, `delete-user`…). |
 
 **Transactions atomiques.** Deux mécanismes, à ne pas casser :
@@ -186,7 +191,9 @@ Pas de tests automatisés pour l'instant.
 
 **Économie** (`src/data/economy.ts`, `quests.ts`) : les Éclats ne s'obtiennent **que** par la série quotidienne, le ravitaillement (revenu régulier, compteur en direct dans `IncomeWidget.tsx`), les quêtes, les missions et le parrainage (1200 au départ). Les Couronnes viennent des succès, de certaines missions, du 7e jour de série, du parrainage et du recyclage ; elles servent à fabriquer une carte précise. Chaque mouvement est journalisé dans `wallet_transactions` (`currency` = `coins` | `crowns`).
 
-**Parrainage** : quand le filleul atteint `REFERRAL.questsRequired` (5) quêtes réclamées, le filleul et le parrain reçoivent chacun 500 Éclats + 25 Couronnes, une seule fois par filleul, au plus 10 filleuls récompensés par parrain.
+**Parrainage** : le code ne peut être saisi **qu'à l'inscription** (champ `referralCode` envoyé avec `signUp.email`, vérifié dans `databaseHooks.user.create.before` → `REFERRAL_INVALID`, ligne `referrals` créée dans `after`). Il n'existe plus de route pour l'ajouter ensuite. Quand le filleul atteint `REFERRAL.questsRequired` (5) quêtes réclamées, le filleul et le parrain reçoivent chacun 500 Éclats + 25 Couronnes, une seule fois par filleul, **sans limite** de filleuls par parrain.
+
+**Combats** (`src/data/combat.ts`) : stats stables dérivées de l'id (rareté TCG + variation ±20 % attaque/PV + élément Assaut > Tactique > Bouclier > Assaut, ×1,3 / ×0,8). Coups alternés (attaque la plus haute en premier), 10 % de critiques ×1,5, 40 manches max. Les stats sont recopiées dans `battles` pour que la rediffusion reste fidèle.
 
 ---
 
@@ -196,7 +203,7 @@ Pas de tests automatisés pour l'instant.
 - Configuration :
   - `emailAndPassword` (8 à 128 caractères, `autoSignIn`) ; session de 30 jours renouvelée toutes les 24 h ; IP via `cf-connecting-ip` ;
   - **identifiants UUID** : `advanced.database.generateId: () => crypto.randomUUID()` (le mode `'uuid'` de Better Auth suppose une génération côté base que D1 ne fait pas → échec d'inscription) ;
-  - `databaseHooks.user.create.before` valide le pseudo (`USERNAME_PATTERN`) et son unicité (erreurs `INVALID_USERNAME`, `USERNAME_TAKEN`) ; `after` crée le profil joueur ;
+  - `databaseHooks.user.create.before` valide le pseudo (`USERNAME_PATTERN`) et son unicité (erreurs `INVALID_USERNAME`, `USERNAME_TAKEN`) ainsi que le code de parrainage facultatif (`REFERRAL_INVALID`) ; `after` crée le profil joueur et la ligne `referrals` ;
   - `user.changeEmail` sans vérification (pas de fournisseur d'e-mails). Better Auth répond « succès » même si l'adresse est prise (anti-énumération) : le client relit la session pour vérifier ;
   - `user.deleteUser` avec mot de passe ; `beforeDelete` appelle `deleteUserData()` (toutes les tables joueur ; les parrainages où il était parrain gardent la ligne avec `referrer_id = NULL`).
   - `trustedOrigins` = origine courante + `http://localhost:5173` + `http://127.0.0.1:5173`.
@@ -217,11 +224,12 @@ Schéma : `migrations/0001_init.sql` (tables Better Auth) puis `migrations/0002_
 | `player_profiles` | Profil, soldes, série | PK `user_id`, `username` UNIQUE `COLLATE NOCASE`, `coins ≥ 0` (1200), `crowns ≥ 0`, `streak`, `best_streak`, `last_daily_reward`, `referral_code` UNIQUE |
 | `player_inventory` | Cartes possédées | PK (`user_id`, `cosmetic_id`), `count ≥ 1`, `favorite ∈ {0,1}` |
 | `booster_history` | Ouvertures | `booster_id` = catégorie, `cards_json` = `[{cosmeticId, rarity}]` |
-| `wallet_transactions` | Journal des deux monnaies | `currency` ∈ (`coins`, `crowns`), `amount` signé, `reason` (`daily_reward`, `income`, `booster:<cat>`, `quest:<id>`, `referral`, `recycle:<id>`, `craft:<id>`) |
+| `wallet_transactions` | Journal des deux monnaies | `currency` ∈ (`coins`, `crowns`), `amount` signé, `reason` (`daily_reward`, `income`, `booster:<cat>`, `quest:<id>`, `referral`, `recycle:<id>`, `craft:<id>`, `battle:<adversaire>`) |
 | `wishlist` | Cartes recherchées | PK (`user_id`, `cosmetic_id`) |
 | `notifications` | `wishlist_hit`, `gift_received`, `friend_request`, `friend_accepted`, `referral_reward` | `actor_id` FK `ON DELETE SET NULL`, `read_at` |
 | `quest_claims` | Quêtes réclamées | PK (`user_id`, `quest_id`, `period`) ; `period` = date UTC ou `once` |
 | `referrals` | Parrainages | PK `referee_id`, `referrer_id` (SET NULL), `reward_id` UNIQUE |
+| `battles` | Combats (migration `0003`) | `opponent_kind` ∈ (`easy`,`normal`,`hard`,`player`), `opponent_id` FK SET NULL, `result` ∈ (`win`,`loss`,`draw`), `team_json`, `opponent_team_json`, `log_json`, `reward_coins`, `reward_crowns` ; index (`user_id`, `created_at`) |
 | `friend_requests`, `friendships` | Amis (amitié stockée dans les deux sens) | PK composites |
 | `gifts` | Cadeaux envoyés | index (`from_user_id`, `created_at`) pour la limite quotidienne |
 

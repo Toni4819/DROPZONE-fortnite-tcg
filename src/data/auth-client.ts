@@ -14,6 +14,7 @@ const AUTH_ERRORS: Record<string, MessageKey> = {
   INVALID_EMAIL: 'auth.err.email',
   INVALID_USERNAME: 'auth.err.username',
   USERNAME_TAKEN: 'auth.err.usernameTaken',
+  REFERRAL_INVALID: 'auth.err.referral',
   SESSION_EXPIRED: 'auth.err.sessionExpired',
   TOO_MANY_REQUESTS: 'auth.err.tooMany',
 };

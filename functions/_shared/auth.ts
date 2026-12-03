@@ -13,6 +13,8 @@ export function createAuth(env: Env, request: Request) {
   const origin = new URL(request.url).origin;
   const lang = requestLanguage(request);
   const reject = (key: MessageKey) => APIError.fromStatus('BAD_REQUEST', { message: message(lang, key), code: key.toUpperCase() });
+  // Parrain trouvé dans le hook `before`, enregistré dans le hook `after` (une instance par requête).
+  let referrerId: string | null = null;
 
   return betterAuth({
     database: env.DB,
@@ -37,15 +39,29 @@ export function createAuth(env: Env, request: Request) {
     databaseHooks: {
       user: {
         create: {
-          before: async (user) => {
+          before: async (user, context) => {
             const username = String(user.name ?? '').trim();
             if (!USERNAME_PATTERN.test(username)) throw reject('invalid_username');
             const taken = await env.DB.prepare('SELECT 1 FROM player_profiles WHERE username = ?').bind(username).first();
             if (taken) throw reject('username_taken');
+            // Code de parrainage : uniquement dans la requête d'inscription (impossible ensuite).
+            const code = referralCodeOf(context?.body);
+            if (code) {
+              if (!REFERRAL_CODE_PATTERN.test(code)) throw reject('referral_invalid');
+              const referrer = await env.DB.prepare('SELECT user_id FROM player_profiles WHERE referral_code = ?').bind(code).first<{ user_id: string }>();
+              if (!referrer) throw reject('referral_invalid');
+              referrerId = referrer.user_id;
+            }
             return { data: { ...user, name: username } };
           },
           after: async (user) => {
             try { await ensureProfile(env, user); } catch (error) { console.error('Création du profil après inscription:', error); }
+            if (referrerId && referrerId !== user.id) {
+              try {
+                await env.DB.prepare('INSERT OR IGNORE INTO referrals (referee_id, referrer_id, created_at) VALUES (?, ?, ?)')
+                  .bind(user.id, referrerId, new Date().toISOString()).run();
+              } catch (error) { console.error('Enregistrement du parrainage:', error); }
+            }
           },
         },
       },
@@ -63,6 +79,15 @@ export function createAuth(env: Env, request: Request) {
       updateAge: 60 * 60 * 24,
     },
   });
+}
+
+const REFERRAL_CODE_PATTERN = /^[A-Z0-9]{8}$/;
+
+/** Code de parrainage facultatif envoyé avec l'inscription (`referralCode`), normalisé. */
+function referralCodeOf(body: unknown): string {
+  if (!body || typeof body !== 'object') return '';
+  const value = (body as Record<string, unknown>).referralCode;
+  return typeof value === 'string' ? value.trim().toUpperCase().slice(0, 32) : '';
 }
 
 export async function getAuthenticatedUser(request: Request, env: Env) {

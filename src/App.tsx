@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import BattlePage from './components/BattlePage';
 import BoosterDialog, { type OpenResult } from './components/BoosterDialog';
 import CosmeticCard from './components/CosmeticCard';
 import CosmeticModal from './components/CosmeticModal';
@@ -24,12 +25,12 @@ import { authClient } from './data/auth-client';
 import { useI18n, type MessageKey } from './i18n';
 import type { AppData, CategoryKey, Cosmetic, EndpointState, IconName, Language, PlayerState, PullCard, TcgRarity, ThemeSetting, UserSummary } from './types';
 
-type Page = 'home' | 'boosters' | 'quests' | 'collection' | 'wishlist' | 'catalogue' | 'new' | 'community' | 'leaderboard' | 'player'
+type Page = 'home' | 'boosters' | 'battle' | 'quests' | 'collection' | 'wishlist' | 'catalogue' | 'new' | 'community' | 'leaderboard' | 'player'
   | 'shop' | 'news' | 'map' | 'modes' | 'profile' | 'settings';
 
 const EMPTY_DATA: AppData = { cosmetics: [], newCosmetics: [], shop: null, news: null, playlists: [], banners: [], map: null, endpointStates: {} };
 const NAV_GROUPS: Array<{ title: MessageKey; items: Array<{ id: Page; icon: IconName; label: MessageKey }> }> = [
-  { title: 'nav.group.game', items: [{ id: 'home', icon: 'home', label: 'nav.home' }, { id: 'boosters', icon: 'booster', label: 'nav.boosters' }, { id: 'quests', icon: 'quests', label: 'nav.quests' }] },
+  { title: 'nav.group.game', items: [{ id: 'home', icon: 'home', label: 'nav.home' }, { id: 'boosters', icon: 'booster', label: 'nav.boosters' }, { id: 'battle', icon: 'swords', label: 'nav.battle' }, { id: 'quests', icon: 'quests', label: 'nav.quests' }] },
   { title: 'nav.group.collection', items: [{ id: 'collection', icon: 'collection', label: 'nav.collection' }, { id: 'wishlist', icon: 'wishlist', label: 'nav.wishlist' }, { id: 'catalogue', icon: 'catalogue', label: 'nav.catalogue' }] },
   { title: 'nav.group.community', items: [{ id: 'community', icon: 'community', label: 'nav.community' }, { id: 'leaderboard', icon: 'leaderboard', label: 'nav.leaderboard' }] },
   { title: 'nav.group.fortnite', items: [{ id: 'shop', icon: 'shop', label: 'nav.shop' }, { id: 'new', icon: 'new', label: 'nav.new' }, { id: 'news', icon: 'news', label: 'nav.news' }, { id: 'map', icon: 'map', label: 'nav.map' }, { id: 'modes', icon: 'modes', label: 'nav.modes' }] },
@@ -80,6 +81,7 @@ export default function App() {
   const [activePage, setActivePage] = useState<Page>('home');
   const [viewedUser, setViewedUser] = useState('');
   const [returnPage, setReturnPage] = useState<Page>('community');
+  const [challenge, setChallenge] = useState<{ id: string; name: string } | null>(null);
   const [query, setQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState<CategoryKey | 'all'>('all');
   const [rarityFilter, setRarityFilter] = useState<TcgRarity | 'all'>('all');
@@ -222,6 +224,11 @@ export default function App() {
     setViewedUser(userId);
     setSelectedCosmetic(null);
     navigate('player');
+  }
+
+  function challengeUser(id: string, name: string) {
+    setChallenge({ id, name });
+    navigate('battle');
   }
 
   // Exécute une action serveur qui renvoie l'état joueur, puis l'applique.
@@ -396,12 +403,15 @@ export default function App() {
   }
 
   function renderProfilePage() {
-    const topPulls = player.history.flatMap((record) => record.cards).sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)).slice(0, 5);
+    // Cartes du catalogue uniquement (une carte retirée du catalogue n'a plus de nom), sans doublon.
+    const uniquePulls = new Map<string, PullCard>();
+    for (const card of player.history.flatMap((record) => record.cards)) if (cosmeticsById.has(card.cosmeticId) && !uniquePulls.has(card.cosmeticId)) uniquePulls.set(card.cosmeticId, card);
+    const topPulls = [...uniquePulls.values()].sort((a, b) => RARITIES.indexOf(b.rarity) - RARITIES.indexOf(a.rarity)).slice(0, 5);
     const achievements = player.quests.claimed.filter((key) => key.startsWith('a_')).length;
     return <><PageHeading eyebrow={t('profile.eyebrow')} title={t('profile.title')} description={t('profile.description')} action={<button className="button button-ghost button-small" onClick={() => openUser(player.profile.id)}>{t('profile.publicView')}</button>} />
       <section className="profile-hero panel"><Avatar name={player.profile.username} src={player.profile.avatar} size="lg" /><div className="profile-main"><span className="eyebrow">{t('profile.since', { date: formatDate(player.profile.createdAt) })}</span><h2 className="profile-title">{player.profile.username}</h2><span className="profile-sub uuid">UUID · {player.profile.id}</span><button className="text-link" onClick={() => navigate('settings')}>{t('profile.edit')}<Icon name="arrowRight" size={13} /></button></div><div className="profile-wallet"><small>{t('profile.wallet')}</small><strong><Currency kind="coins" value={player.profile.coins} /></strong><strong><Currency kind="crowns" value={player.profile.crowns} /></strong></div></section>
       <div className="stat-grid profile-stats"><StatCard label={t('stats.total')} value={formatNumber(allOwned(player))} icon="collection" detail={t('stats.totalDetail')} /><StatCard label={t('stats.unique')} value={formatNumber(ownedUnique)} icon="sparkles" detail={t('stats.uniqueDetail')} /><StatCard label={t('stats.streak')} value={formatNumber(player.profile.streak)} icon="flame" detail={t('stats.bestStreak', { count: player.profile.bestStreak })} /><StatCard label={t('stats.boosters')} value={formatNumber(player.profile.boostersOpened)} icon="booster" detail={t('stats.achievementsCount', { count: achievements })} /></div>
-      <div className="profile-columns"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">{t('profile.topEyebrow')}</span><h3>{t('profile.top')}</h3></div></div>{topPulls.length ? topPulls.map((card, index) => { const cosmetic = cosmeticsById.get(card.cosmeticId); return <button type="button" className="top-pull" key={`${card.cosmeticId}-${index}`} onClick={() => cosmetic && setSelectedCosmetic(cosmetic)}><span className="top-pull-rank">0{index + 1}</span>{cosmetic && <img src={imageOf(cosmetic)} alt="" />}<div><strong>{cosmetic?.name || card.cosmeticId}</strong><small>{t(`rarity.${card.rarity}`)}</small></div><b style={{ color: RARITY_META[card.rarity].color }}><Icon name="sparkle" size={16} /></b></button>; }) : <p className="muted-copy">{t('profile.topEmpty')}</p>}</section><section className="panel"><div className="panel-heading"><div><span className="eyebrow">{t('profile.activityEyebrow')}</span><h3>{t('profile.activity')}</h3></div></div>{player.history.length ? player.history.slice(0, 6).map((record) => <div className="history-row" key={record.id}><span className="history-icon"><Icon name={findBooster(record.boosterId)?.icon ?? 'booster'} size={16} /></span><div><strong>{t('booster.name', { category: t(`cat.${(findBooster(record.boosterId)?.id ?? 'other')}`) })}</strong><small>{formatDate(record.openedAt, true)}</small></div><span className="history-count">{t('booster.cardsCount', { count: record.cards.length })}</span></div>) : <p className="muted-copy">{t('profile.activityEmpty')}</p>}</section></div>
+      <div className="profile-columns"><section className="panel"><div className="panel-heading"><div><span className="eyebrow">{t('profile.topEyebrow')}</span><h3>{t('profile.top')}</h3></div></div>{topPulls.length ? topPulls.map((card, index) => { const cosmetic = cosmeticsById.get(card.cosmeticId); return <button type="button" className="top-pull" key={`${card.cosmeticId}-${index}`} onClick={() => cosmetic && setSelectedCosmetic(cosmetic)}><span className="top-pull-rank">0{index + 1}</span>{cosmetic && <img src={imageOf(cosmetic)} alt="" />}<div><strong>{cosmetic?.name}</strong><small>{t(`rarity.${card.rarity}`)}</small></div><b style={{ color: RARITY_META[card.rarity].color }}><Icon name="sparkle" size={16} /></b></button>; }) : <p className="muted-copy">{t('profile.topEmpty')}</p>}</section><section className="panel"><div className="panel-heading"><div><span className="eyebrow">{t('profile.activityEyebrow')}</span><h3>{t('profile.activity')}</h3></div></div>{player.history.length ? player.history.slice(0, 6).map((record) => <div className="history-row" key={record.id}><span className="history-icon"><Icon name={findBooster(record.boosterId)?.icon ?? 'booster'} size={16} /></span><div><strong>{t('booster.name', { category: t(`cat.${(findBooster(record.boosterId)?.id ?? 'other')}`) })}</strong><small>{formatDate(record.openedAt, true)}</small></div><span className="history-count">{t('booster.cardsCount', { count: record.cards.length })}</span></div>) : <p className="muted-copy">{t('profile.activityEmpty')}</p>}</section></div>
     </>;
   }
 
@@ -420,7 +430,7 @@ export default function App() {
           <div className="setting-row"><div><strong>{t('settings.theme')}</strong><small>{t('settings.themeText')}</small></div><Segmented<ThemeSetting> label={t('settings.theme')} value={settings.theme} onChange={(theme) => updateSettings({ theme })} options={[{ value: 'auto', label: t('settings.themeAuto') }, { value: 'light', label: t('settings.themeLight') }, { value: 'dark', label: t('settings.themeDark') }]} /></div>
           <SettingToggle label={t('settings.reduceMotion')} description={t('settings.reduceMotionText')} checked={settings.reduceMotion} onChange={(reduceMotion) => updateSettings({ reduceMotion })} />
         </section>
-        <AccountSettings player={player} email={session?.user?.email || ''} onPlayer={receivePlayer} notify={notify} onProfileSaved={(username, avatar) => { setPlayer((current) => ({ ...current, profile: { ...current.profile, username, avatar } })); void refreshPlayer(); }} />
+        <AccountSettings player={player} email={session?.user?.email || ''} notify={notify} onProfileSaved={(username, avatar) => { setPlayer((current) => ({ ...current, profile: { ...current.profile, username, avatar } })); void refreshPlayer(); }} />
         <section className="panel settings-panel"><span className="eyebrow">{t('settings.dataEyebrow')}</span><h3>{t('settings.data')}</h3>
           <div className="live-status"><span className={`live-dot ${errors ? 'warn' : ''}`} /><strong>{loading || refreshing ? t('settings.syncing') : errors ? t('settings.liveErrors', { count: errors }) : t('settings.live')}</strong><small>{t('settings.lastRefresh', { date: data.lastRefresh ? formatDate(data.lastRefresh, true) : '—' })}</small></div>
           <p>{t('settings.dataText')}</p>
@@ -437,6 +447,7 @@ export default function App() {
     switch (activePage) {
       case 'home': return renderHomePage();
       case 'boosters': return renderBoostersPage();
+      case 'battle': return <BattlePage key={challenge?.id ?? 'bots'} player={player} cosmeticsById={cosmeticsById} challenge={challenge} onClearChallenge={() => setChallenge(null)} onPlayer={receivePlayer} onCosmetic={setSelectedCosmetic} notify={notify} />;
       case 'quests': return <QuestsPage player={player} onClaim={claimQuest} onCheckin={claimDailyReward} />;
       case 'collection': return renderCatalogPage(t('collection.title'), t('collection.eyebrow'), t('collection.description'), false);
       case 'wishlist': return renderCatalogPage(t('wishlist.title'), t('wishlist.eyebrow'), t('wishlist.description'), true);
@@ -444,7 +455,7 @@ export default function App() {
       case 'new': return renderCatalogPage(t('new.title'), t('new.eyebrow'), t('new.description'), true);
       case 'community': return <CommunityPage myId={player.profile.id} onUser={openUser} notify={notify} onChanged={() => void refreshPlayer()} />;
       case 'leaderboard': return <LeaderboardPage myId={player.profile.id} onUser={openUser} />;
-      case 'player': return <PublicProfilePage key={viewedUser} userId={viewedUser} cosmeticsById={cosmeticsById} searchIndex={searchIndex} catalogueSize={data.cosmetics.length} onCosmetic={setSelectedCosmetic} onBack={() => navigate(returnPage)} notify={notify} />;
+      case 'player': return <PublicProfilePage key={viewedUser} userId={viewedUser} cosmeticsById={cosmeticsById} searchIndex={searchIndex} catalogueSize={data.cosmetics.length} onCosmetic={setSelectedCosmetic} onBack={() => navigate(returnPage)} onChallenge={challengeUser} notify={notify} />;
       case 'shop': return renderShopPage();
       case 'news': return renderNewsPage();
       case 'map': return renderMapPage();
